@@ -1,0 +1,9 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope";
+@import "./styles/foundation.css";
+@import "./styles/workspace.css";
+@import "./styles/dashboard.css";
+@import "./styles/records.css";
+@import "./styles/dialogs.css";
+@import "./styles/auth.css";
+@import "./styles/responsive.css";

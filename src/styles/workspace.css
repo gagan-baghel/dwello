@@ -1,0 +1,222 @@
+.shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.sidebar {
+  background: #fbfcfa;
+  border-right: 1px solid var(--line);
+  padding: 26px 17px 17px;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: auto;
+}
+.sidebar-brand {
+  align-self: flex-start;
+  margin: 1px 0 32px 10px;
+}
+.workspace-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px;
+}
+.workspace-picker:hover {
+  background: var(--soft);
+}
+.workspace-picker strong,
+.sidebar-user strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+.workspace-picker small,
+.sidebar-user small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+.workspace-picker > svg,
+.sidebar-user > svg {
+  color: var(--muted);
+}
+.workspace-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: var(--green);
+  background: #e9f2e7;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.sidebar nav {
+  margin-top: 28px;
+}
+.nav-caption {
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  color: #607266;
+  padding: 0 12px;
+  margin-bottom: 9px;
+}
+.nav-secondary {
+  margin-top: 26px;
+}
+.sidebar nav a,
+.help-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  margin-bottom: 3px;
+  font-size: 0.91rem;
+  font-weight: 560;
+  color: #46584c;
+}
+.sidebar nav a:hover,
+.help-link:hover {
+  background: #edf3ed;
+}
+.sidebar nav a.active {
+  color: #184634;
+  background: #e4efe4;
+  font-weight: 740;
+}
+.nav-count {
+  margin-left: auto;
+  border-radius: 20px;
+  background: #f7e6df;
+  color: #9a3c2f;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.sidebar-bottom {
+  margin-top: auto;
+  padding-top: 28px;
+}
+.help-link {
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.sidebar-user {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  padding: 14px 6px 0;
+  margin-top: 12px;
+}
+.shell-body {
+  min-width: 0;
+}
+.topbar {
+  height: 68px;
+  background: #fbfcfa;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 30px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.topbar-location,
+.topbar-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  white-space: nowrap;
+}
+.topbar-location {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.topbar-location strong {
+  color: var(--ink);
+}
+.breadcrumb-divider {
+  color: #819188;
+}
+.global-search {
+  min-height: 37px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--muted);
+  padding: 6px 9px;
+  font-size: 0.85rem;
+}
+.global-search:hover {
+  background: var(--soft);
+}
+kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #f1f4f1;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 2px 4px;
+  margin-left: 16px;
+}
+.notice-btn {
+  position: relative;
+}
+.notice-btn i {
+  height: 7px;
+  width: 7px;
+  border-radius: 100%;
+  background: #e28961;
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  border: 1px solid #fbfcfa;
+}
+.mobile-menu,
+.mobile-scrim {
+  display: none;
+}
+.skip-link {
+  position: fixed;
+  z-index: 30;
+  top: 10px;
+  left: 10px;
+  padding: 12px;
+  background: white;
+  transform: translateY(-150%);
+}
+.skip-link:focus {
+  transform: none;
+}
+.main-content {
+  width: min(100%, 1540px);
+  margin: 0 auto;
+  padding: 26px 30px 42px;
+}
