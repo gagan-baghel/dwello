@@ -1,4 +1,5 @@
 import type { Doc } from "../../convex/_generated/dataModel";
+import { ConvexError } from "convex/values";
 export { invoiceStatus } from "../../convex/lib/rules";
 
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -40,31 +41,35 @@ export const leaseStatus = (lease: Doc<"leases">) =>
         ? "Upcoming"
         : "Active";
 export const errorText = (error: unknown) => {
-  const message =
-    error instanceof Error
-      ? error.message
-      : "Something went wrong. Please try again.";
-  return (
-    message.match(/Uncaught Error: (.*?)(?:\n|$)/)?.[1] ??
-    (message.includes("[CONVEX")
-      ? "Unable to save. Please check your connection and try again."
-      : message)
-  );
+  if (
+    error instanceof ConvexError &&
+    error.data &&
+    typeof error.data === "object" &&
+    "message" in error.data &&
+    typeof error.data.message === "string"
+  ) {
+    return error.data.message;
+  }
+  return "Something went wrong. Please try again.";
 };
+
+export function csvCell(value: string | number) {
+  let cell = String(value);
+  if (/^[\t\r\n]|^[\s\uFEFF]*[=+@\-＝＋＠－]/u.test(cell)) cell = `'${cell}`;
+  return `"${cell.replaceAll('"', '""')}"`;
+}
+
 export function exportCsv(
   filename: string,
   headers: string[],
   rows: (string | number)[][],
 ) {
-  const escape = (v: string | number) => {
-    let s = String(v);
-    if (/^[=+@\-\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replaceAll('"', '""')}"`;
-  };
   const blob = new Blob(
     [
       "\ufeff" +
-        [headers, ...rows].map((row) => row.map(escape).join(",")).join("\r\n"),
+        [headers, ...rows]
+          .map((row) => row.map(csvCell).join(","))
+          .join("\r\n"),
     ],
     { type: "text/csv;charset=utf-8;" },
   );

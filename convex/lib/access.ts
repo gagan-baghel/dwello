@@ -1,13 +1,25 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import type { Id, TableNames } from "../_generated/dataModel";
+import { appError } from "./errors";
+import { limitWorkspaceWrite } from "./rateLimits";
 
 export async function requireUser(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Id<"users">> {
   const id = await getAuthUserId(ctx);
-  if (!id) throw new Error("Please sign in to continue.");
-  return id as Id<"users">;
+  if (!id) throw appError("Please sign in to continue.", "UNAUTHENTICATED");
+  return id;
+}
+
+export async function requireWriteUser(ctx: MutationCtx) {
+  const ownerId = await requireUser(ctx);
+  await limitWorkspaceWrite(ctx, ownerId);
+  const user = await ctx.db.get(ownerId);
+  if (!user?.initialized) {
+    throw appError("Set up your workspace before adding records.", "CONFLICT");
+  }
+  return ownerId;
 }
 
 export async function owned<T extends Exclude<TableNames, "users">>(
@@ -17,7 +29,7 @@ export async function owned<T extends Exclude<TableNames, "users">>(
 ) {
   const record = await ctx.db.get(id);
   if (!record || !("ownerId" in record) || record.ownerId !== ownerId)
-    throw new Error("Record not found.");
+    throw appError("Record not found.", "NOT_FOUND");
   return record;
 }
 

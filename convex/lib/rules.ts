@@ -1,32 +1,9 @@
-export function clean(value: string, label: string, max = 160) {
-  const result = value.trim();
-  if (!result || result.length > max)
-    throw new Error(`${label} must contain 1–${max} characters.`);
-  return result;
-}
-export function money(value: number, allowZero = true) {
-  if (
-    !Number.isSafeInteger(value) ||
-    value < (allowZero ? 0 : 1) ||
-    value > 1_000_000_000
-  )
-    throw new Error("Enter a valid amount (up to 10,000,000).");
-  return value;
-}
-export function date(value: string) {
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-    Number.isNaN(Date.parse(value)) ||
-    new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) !== value
-  )
-    throw new Error("Enter a valid date.");
-  return value;
-}
 export function periodBounds(period: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))
     throw new Error("Choose a valid month.");
-  const [year, month] = period.split("-").map(Number);
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthStart = new Date(`${period}-01T00:00:00Z`);
+  monthStart.setUTCMonth(monthStart.getUTCMonth() + 1, 0);
+  const last = monthStart.getUTCDate();
   return { start: `${period}-01`, end: `${period}-${last}`, last };
 }
 export function overlaps(

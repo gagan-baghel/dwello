@@ -92,6 +92,7 @@ erDiagram
     USERS ||..o{ PROPERTIES : owns
     USERS ||..o{ TENANTS : manages
     USERS ||..o{ ACTIVITY : has
+    USERS ||..o{ WORKSPACE_USAGE : tracks
     PROPERTIES ||..o{ UNITS : contains
     PROPERTIES ||..o{ TICKETS : receives
     UNITS |o..o{ TICKETS : locates
@@ -170,6 +171,12 @@ erDiagram
         string status
         string assignee
     }
+    WORKSPACE_USAGE {
+        Id _id PK
+        Id ownerId FK
+        string table
+        number count
+    }
     ACTIVITY {
         Id _id PK
         Id ownerId FK
@@ -179,7 +186,7 @@ erDiagram
     }
 ```
 
-`PK` marks the Convex document ID, and `FK` marks a reference to another document. Every `ownerId` references `users`; some ownership lines are omitted to keep the diagram readable. A maintenance ticket always belongs to a property and can also point to a specific unit. Convex Auth manages its own credential and session records separately.
+`PK` marks the Convex document ID, and `FK` marks a reference to another document. Every `ownerId` references `users`; some ownership lines are omitted to keep the diagram readable. A maintenance ticket always belongs to a property and can also point to a specific unit. The `WORKSPACE_USAGE` box represents the internal `workspaceUsage` table. Convex Auth and the rate-limiter component manage their internal records separately.
 
 ### Data and business rules
 
@@ -189,7 +196,7 @@ erDiagram
 - **Payments.** The payment and invoice balance update in the same transaction. A request ID prevents duplicate writes on retry. Reversing a payment restores the balance and preserves the original payment record.
 - **Maintenance.** Requests retain their property, optional unit, contractor, and status. Archiving checks for active leases and unresolved repairs before hiding a property from the active portfolio.
 
-Dwello is scoped to one manager per workspace and small portfolios. The app records rent received outside the app, so it does not process bank or card transactions. Notices are displayed inside the app.
+Dwello is scoped to one manager per workspace and small portfolios. [Security and production operations](SECURITY.md) explains the validation rules, rate limits, storage limits, and deployment checks. The app records rent received outside the app, so it does not process bank or card transactions. Notices are displayed inside the app.
 
 ## Tests and build
 
@@ -200,13 +207,13 @@ npm run typecheck
 npm run build
 ```
 
-Tests run against an in-memory Convex backend and do not need deployment credentials. They cover unauthenticated access, workspace isolation, repeat demo setup, lease overlap, leap-month proration, duplicate invoices, and payment retry and reversal behavior. GitHub Actions runs formatting, tests, and the production build on pushes and pull requests.
+Tests run against an in-memory Convex backend and do not need deployment credentials. They cover unauthenticated access, workspace isolation, input validation, sign-in and write throttling, workspace capacity, repeat demo setup, lease overlap, proration, duplicate invoices, payment retries and reversals, security headers, and CSV escaping. GitHub Actions checks dependency advisories, formatting, tests, and the production build on pushes and pull requests.
 
 ## Deploy
 
 1. Set up a production deployment in the Convex project and publish the backend with `npm run deploy:backend`.
 2. Set `VITE_CONVEX_URL` to the **production** Convex client URL in the frontend host's build environment.
-3. Run `npm ci` and `npm run build` on the host. Publish the `dist/` directory and configure an SPA fallback to `index.html` so direct links to routes such as `/rent` work.
+3. Run `npm ci` and `npm run build` on the host. Publish the `dist/` directory and serve the response headers from the generated `dist/_headers` file. On a host that does not read `_redirects` or `_headers`, configure the SPA fallback and headers directly. Verify direct links such as `/rent`.
 4. Verify the deployed URL in a signed-out browser. Use **Test login** and check that sample data loads, saved changes persist, and a direct link still works after refreshing.
 
 If the build and backend deployment run together in CI, use the production deploy key and let the Convex CLI supply the frontend URL:

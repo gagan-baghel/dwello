@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { registerCore, sessionIdentity } from "@convex-dev/auth/test";
+import { registerUsername } from "@convex-dev/auth/components/username/test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import { writeBurst } from "../convex/lib/rateLimits";
+import { workspaceLimits } from "../convex/lib/capacity";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 import { api, components } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { invoiceStatus, rentForPeriod } from "../convex/lib/rules";
@@ -18,6 +27,8 @@ const propertyInput = {
 function createBackend() {
   const backend = convexTest(schema, modules);
   registerCore(backend);
+  registerUsername(backend);
+  registerRateLimiter(backend);
   vi.stubEnv("CONVEX_CLOUD_URL", "https://dwello-test.convex.cloud");
   return backend;
 }
@@ -25,9 +36,10 @@ function createBackend() {
 async function manager(
   backend: ReturnType<typeof createBackend>,
   name: string,
+  initialized = true,
 ) {
   const tokens = await backend.run(async (ctx) => {
-    const userId = await ctx.db.insert("users", { name });
+    const userId = await ctx.db.insert("users", { name, initialized });
     // Exercise Convex Auth's real session lookup without loading password hashing in Node.
     return ctx.runMutation(components.auth.public._internal_dangerous_signIn, {
       userId,
@@ -84,7 +96,7 @@ describe("workspace boundaries", () => {
 
   it("initializes demo records once and keeps them private", async () => {
     const backend = createBackend();
-    const demo = await manager(backend, "demo_test");
+    const demo = await manager(backend, "demo_test", false);
     const setup = {
       name: "Test Manager",
       company: "Test Workspace",
@@ -187,5 +199,198 @@ describe("leases and ledger", () => {
         "2024-02-16",
       ),
     ).toBe("Paid");
+  });
+});
+
+describe("backend protections", () => {
+  it("rejects oversized, malformed, and unsupported inputs without creating records", async () => {
+    const backend = createBackend();
+    const owner = await manager(backend, "validation_test");
+    await expect(
+      owner.mutation(api.properties.save, {
+        ...propertyInput,
+        notes: "x".repeat(4001),
+      }),
+    ).rejects.toThrow("Notes must be at most");
+    await expect(
+      owner.mutation(api.properties.save, {
+        ...propertyInput,
+        name: "Building\u0000A",
+      }),
+    ).rejects.toThrow("unsupported characters");
+    await expect(
+      owner.mutation(api.properties.save, {
+        ...propertyInput,
+        image: "/private/image.jpg",
+      }),
+    ).rejects.toThrow("Choose an available property image");
+    await expect(
+      owner.mutation(api.ledger.generate, { period: "2024-00" }),
+    ).rejects.toThrow("Choose a valid month");
+    const { unitId, tenantId } = await portfolio(owner);
+    const lease = {
+      unitId,
+      tenantId,
+      startDate: "2025-02-29",
+      endDate: "2025-05-01",
+      rent: 125000,
+      deposit: 0,
+      dueDay: 1,
+      notes: "",
+    };
+    await expect(owner.mutation(api.leases.create, lease)).rejects.toThrow(
+      "Enter a valid date",
+    );
+    await expect(
+      owner.mutation(api.leases.create, {
+        ...lease,
+        startDate: "2025-02-28",
+        rent: 1.5,
+      }),
+    ).rejects.toThrow("whole minor currency units");
+    await expect(
+      owner.mutation(api.leases.create, {
+        ...lease,
+        startDate: "2025-02-28",
+        rent: Number.POSITIVE_INFINITY,
+      }),
+    ).rejects.toThrow("whole minor currency units");
+    expect((await owner.query(api.workspace.snapshot, {})).leases).toEqual([]);
+  });
+
+  it("rejects cross-account links in a valid-looking lease or maintenance request", async () => {
+    const backend = createBackend();
+    const alice = await manager(backend, "isolated_alice");
+    const bob = await manager(backend, "isolated_bob");
+    const aliceRecords = await portfolio(alice);
+    const bobRecords = await portfolio(bob);
+    await expect(
+      alice.mutation(api.leases.create, {
+        unitId: aliceRecords.unitId,
+        tenantId: bobRecords.tenantId,
+        startDate: "2025-05-01",
+        endDate: "2026-04-30",
+        rent: 120000,
+        deposit: 0,
+        dueDay: 1,
+        notes: "",
+      }),
+    ).rejects.toThrow("Record not found");
+    await expect(
+      alice.mutation(api.maintenance.save, {
+        propertyId: aliceRecords.propertyId,
+        unitId: bobRecords.unitId,
+        title: "Fixture",
+        description: "",
+        category: "General",
+        priority: "Low",
+        status: "Open",
+        assignee: "",
+        dueDate: "",
+        cost: 0,
+      }),
+    ).rejects.toThrow("Record not found");
+  });
+
+  it("throttles a workspace's write burst and allows other workspaces to keep working", async () => {
+    vi.useFakeTimers();
+    const backend = createBackend();
+    const alice = await manager(backend, "write_burst");
+    const bob = await manager(backend, "other_writer");
+    const propertyId = await alice.mutation(api.properties.save, propertyInput);
+    for (let i = 1; i < writeBurst; i++) {
+      await alice.mutation(api.properties.save, {
+        ...propertyInput,
+        id: propertyId,
+      });
+    }
+    await expect(
+      alice.mutation(api.properties.save, { ...propertyInput, id: propertyId }),
+    ).rejects.toThrow("Too many requests");
+    await expect(
+      bob.mutation(api.properties.save, propertyInput),
+    ).resolves.toBeDefined();
+    vi.advanceTimersByTime(1100);
+    await expect(
+      alice.mutation(api.properties.save, { ...propertyInput, id: propertyId }),
+    ).resolves.toBe(propertyId);
+  });
+
+  it("throttles repeated invoice generation and enforces the workspace storage limit", async () => {
+    vi.useFakeTimers();
+    const backend = createBackend();
+    const owner = await manager(backend, "capacity_test");
+    for (let i = 0; i < 3; i++) {
+      await expect(
+        owner.mutation(api.ledger.generate, { period: "2025-01" }),
+      ).resolves.toBe(0);
+    }
+    await expect(
+      owner.mutation(api.ledger.generate, { period: "2025-01" }),
+    ).rejects.toThrow("Too many requests");
+    const user = await owner.query(api.users.current, {});
+    if (!user) throw new Error("Missing test user");
+    await backend.run(async (ctx) => {
+      for (let i = 0; i < workspaceLimits.properties; i++) {
+        await ctx.db.insert("properties", {
+          ...propertyInput,
+          ownerId: user._id,
+          archived: false,
+        });
+      }
+    });
+    await expect(
+      owner.mutation(api.properties.save, propertyInput),
+    ).rejects.toThrow("This workspace supports up to");
+    expect(
+      (await owner.query(api.workspace.snapshot, {})).properties,
+    ).toHaveLength(workspaceLimits.properties);
+  });
+
+  it("limits direct sign-in calls by request IP even when usernames do not exist", async () => {
+    vi.useFakeTimers();
+    const backend = createBackend();
+    const fromOneAddress = backend.withRequestMetadata({ ip: "192.0.2.10" });
+    const credentials = {
+      username: "unregistered_user",
+      password: "Ginkgo-Moth!8-SilverCloud",
+    };
+    for (let i = 0; i < 15; i++) {
+      await expect(
+        fromOneAddress.mutation(
+          api.auth.signInWithUsernamePassword,
+          credentials,
+        ),
+      ).resolves.toEqual({
+        status: "error",
+        userError: { error: "INVALID_CREDENTIALS" },
+      });
+    }
+    await expect(
+      fromOneAddress.mutation(api.auth.signInWithUsernamePassword, credentials),
+    ).rejects.toThrow("Too many requests");
+    await expect(
+      backend
+        .withRequestMetadata({ ip: "192.0.2.11" })
+        .mutation(api.auth.signInWithUsernamePassword, credentials),
+    ).resolves.toMatchObject({ status: "error" });
+  });
+
+  it("requires a stronger password on new accounts and supports closing public registration", async () => {
+    const backend = createBackend();
+    await expect(
+      backend.mutation(api.auth.signUpWithUsernamePassword, {
+        username: "new_user",
+        password: "ABCDEFGHIJ",
+      }),
+    ).rejects.toThrow("at least 12 characters");
+
+    vi.stubEnv("DWELLO_REGISTRATION", "closed");
+    await expect(
+      backend.mutation(api.auth.signUpWithUsernamePassword, {
+        username: "new_user",
+        password: "Ginkgo-Moth!8-SilverCloud",
+      }),
+    ).rejects.toThrow("New accounts are currently disabled");
   });
 });

@@ -1,18 +1,42 @@
+import { z } from "zod";
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
-import { requireUser, owned, log } from "./lib/access";
-import { date, money, periodBounds, rentForPeriod } from "./lib/rules";
+import { requireWriteUser, owned, log } from "./lib/access";
+import { reserveRecords } from "./lib/capacity";
+import { appError } from "./lib/errors";
+import { limitWorkspaceWrite } from "./lib/rateLimits";
+import { rentForPeriod } from "./lib/rules";
+import {
+  amountField,
+  dateField,
+  input,
+  monthField,
+  textField,
+} from "./lib/validation";
+
+const paymentFields = z.object({
+  amount: amountField(false),
+  date: dateField,
+  reference: textField("Payment reference", 160, { optional: true }),
+  requestId: z
+    .string()
+    .min(16)
+    .max(80)
+    .regex(/^[a-zA-Z0-9-]+$/, { error: "Invalid payment request." }),
+});
 
 export const generate = mutation({
   args: { period: v.string() },
-  handler: async (ctx, { period }) => {
-    const ownerId = await requireUser(ctx);
-    periodBounds(period);
+  handler: async (ctx, args) => {
+    const ownerId = await requireWriteUser(ctx);
+    const period = input(monthField, args.period);
+    await limitWorkspaceWrite(ctx, ownerId, "invoiceRun");
     const leases = await ctx.db
       .query("leases")
       .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
       .collect();
-    let count = 0;
+    const pending: Omit<Doc<"invoices">, "_id" | "_creationTime">[] = [];
     for (const lease of leases) {
       if (lease.ended) continue;
       const rent = rentForPeriod(lease, period);
@@ -23,25 +47,19 @@ export const generate = mutation({
           q.eq("leaseId", lease._id).eq("period", period),
         )
         .unique();
-      if (!existing) {
-        await ctx.db.insert("invoices", {
-          ownerId,
-          leaseId: lease._id,
-          period,
-          ...rent,
-          paid: 0,
-        });
-        count++;
-      }
+      if (!existing)
+        pending.push({ ownerId, leaseId: lease._id, period, ...rent, paid: 0 });
     }
-    if (count)
+    await reserveRecords(ctx, ownerId, "invoices", pending.length);
+    for (const invoice of pending) await ctx.db.insert("invoices", invoice);
+    if (pending.length)
       await log(
         ctx,
         ownerId,
-        `${count} rent invoices generated for ${period}`,
+        `${pending.length} rent invoices generated for ${period}`,
         "invoice",
       );
-    return count;
+    return pending.length;
   },
 });
 
@@ -60,44 +78,46 @@ export const recordPayment = mutation({
     requestId: v.string(),
   },
   handler: async (ctx, args) => {
-    const ownerId = await requireUser(ctx);
+    const ownerId = await requireWriteUser(ctx);
+    const fields = input(paymentFields, args);
+    if (fields.date > new Date().toISOString().slice(0, 10)) {
+      throw appError("Payment date cannot be in the future.", "INVALID_INPUT");
+    }
+
     const invoice = await owned(ctx, args.invoiceId, ownerId);
-    money(args.amount, false);
-    date(args.date);
-    if (args.date > new Date().toISOString().slice(0, 10))
-      throw new Error("Payment date cannot be in the future.");
-    if (!/^[a-zA-Z0-9-]{16,80}$/.test(args.requestId))
-      throw new Error("Invalid payment request.");
     const duplicate = await ctx.db
       .query("payments")
       .withIndex("by_request", (q) =>
-        q.eq("ownerId", ownerId).eq("requestId", args.requestId),
+        q.eq("ownerId", ownerId).eq("requestId", fields.requestId),
       )
       .unique();
-    const reference = args.reference.trim().slice(0, 160);
     if (duplicate) {
       if (
-        duplicate.invoiceId !== args.invoiceId ||
-        duplicate.amount !== args.amount ||
-        duplicate.date !== args.date ||
+        duplicate.invoiceId !== invoice._id ||
+        duplicate.amount !== fields.amount ||
+        duplicate.date !== fields.date ||
         duplicate.method !== args.method ||
-        duplicate.reference !== reference
+        duplicate.reference !== fields.reference
       ) {
-        throw new Error(
+        throw appError(
           "This request already recorded a different payment. Reopen the payment form.",
         );
       }
       return duplicate._id;
     }
-    if (args.amount > invoice.amount - invoice.paid)
-      throw new Error("Payment exceeds the outstanding balance.");
+    if (fields.amount > invoice.amount - invoice.paid) {
+      throw appError("Payment exceeds the outstanding balance.");
+    }
+
+    await reserveRecords(ctx, ownerId, "payments");
     const id = await ctx.db.insert("payments", {
-      ...args,
-      reference,
+      ...fields,
+      invoiceId: invoice._id,
+      method: args.method,
       ownerId,
       voided: false,
     });
-    await ctx.db.patch(invoice._id, { paid: invoice.paid + args.amount });
+    await ctx.db.patch(invoice._id, { paid: invoice.paid + fields.amount });
     await log(
       ctx,
       ownerId,
@@ -111,7 +131,7 @@ export const recordPayment = mutation({
 export const voidPayment = mutation({
   args: { id: v.id("payments") },
   handler: async (ctx, { id }) => {
-    const ownerId = await requireUser(ctx);
+    const ownerId = await requireWriteUser(ctx);
     const payment = await owned(ctx, id, ownerId);
     if (payment.voided) return;
     const invoice = await owned(ctx, payment.invoiceId, ownerId);

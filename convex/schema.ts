@@ -116,4 +116,17 @@ export default defineSchema({
     type: v.string(),
     createdAt: v.number(),
   }).index("by_owner", ["ownerId"]),
+  workspaceUsage: defineTable({
+    ownerId: v.id("users"),
+    table: v.union(
+      v.literal("properties"),
+      v.literal("units"),
+      v.literal("tenants"),
+      v.literal("leases"),
+      v.literal("invoices"),
+      v.literal("payments"),
+      v.literal("tickets"),
+    ),
+    count: v.number(),
+  }).index("by_owner_table", ["ownerId", "table"]),
 });

@@ -11,11 +11,12 @@
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1",
     "deploy:backend": "convex deploy",
-    "format": "prettier --write src convex tests .github README.md index.html package.json tsconfig.json vite.config.ts",
-    "format:check": "prettier --check src convex tests .github README.md index.html package.json tsconfig.json vite.config.ts"
+    "format": "prettier --write src convex config tests .github README.md SECURITY.md index.html package.json tsconfig.json vite.config.ts",
+    "format:check": "prettier --check src convex config tests .github README.md SECURITY.md index.html package.json tsconfig.json vite.config.ts"
   },
   "dependencies": {
     "@convex-dev/auth": "2.1.0",
+    "@convex-dev/rate-limiter": "^0.3.2",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@radix-ui/react-dialog": "^1.1.15",
@@ -24,7 +25,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.9.0",
-    "sonner": "^2.0.7"
+    "sonner": "^2.0.7",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

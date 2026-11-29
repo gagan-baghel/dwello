@@ -1,7 +1,15 @@
+import { z } from "zod";
 import { v } from "convex/values";
 import { internalMutation, query, mutation } from "./_generated/server";
-import { requireUser } from "./lib/access";
-import { clean } from "./lib/rules";
+import { requireUser, requireWriteUser } from "./lib/access";
+import { appError } from "./lib/errors";
+import { input, optionalEmailField, textField } from "./lib/validation";
+
+const profileFields = z.object({
+  name: textField("Name"),
+  company: textField("Workspace name"),
+  email: optionalEmailField,
+});
 
 export const createUser = internalMutation({
   args: {
@@ -35,7 +43,8 @@ export const update = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const id = await requireUser(ctx);
+    const id = await requireWriteUser(ctx);
+    const profile = input(profileFields, args);
     const user = await ctx.db.get(id);
     // Amounts belong to one currency. Never silently relabel an existing ledger.
     if (user?.currency && user.currency !== args.currency) {
@@ -51,19 +60,16 @@ export const update = mutation({
         .query("units")
         .withIndex("by_owner", (q) => q.eq("ownerId", id))
         .first();
-      if (invoice || lease || unit)
-        throw new Error(
+      const ticketWithCost = await ctx.db
+        .query("tickets")
+        .withIndex("by_owner", (q) => q.eq("ownerId", id))
+        .filter((q) => q.gt(q.field("cost"), 0))
+        .first();
+      if (invoice || lease || unit || ticketWithCost)
+        throw appError(
           "Currency cannot change after units or financial records have been added.",
         );
     }
-    const email = args.email.trim();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      throw new Error("Enter a valid email address.");
-    await ctx.db.patch(id, {
-      ...args,
-      name: clean(args.name, "Name"),
-      company: clean(args.company, "Workspace name"),
-      email,
-    });
+    await ctx.db.patch(id, { ...profile, currency: args.currency });
   },
 });

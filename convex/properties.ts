@@ -1,8 +1,33 @@
+import { z } from "zod";
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { requireUser, owned, log } from "./lib/access";
-import { clean, money } from "./lib/rules";
+import { requireWriteUser, owned, log } from "./lib/access";
+import { appError } from "./lib/errors";
+import { reserveRecords } from "./lib/capacity";
+import {
+  amountField,
+  input,
+  notesField,
+  propertyImage,
+  textField,
+} from "./lib/validation";
 import { propertyType } from "./schema";
+
+const propertyFields = z.object({
+  name: textField("Property name"),
+  address: textField("Address"),
+  city: textField("City"),
+  image: propertyImage,
+  notes: notesField,
+});
+
+const unitFields = z.object({
+  name: textField("Unit name", 50),
+  beds: z.int().min(0).max(100),
+  baths: z.number().min(0).max(100).multipleOf(0.5),
+  sqft: z.int().min(0).max(1_000_000),
+  rent: amountField(),
+});
 
 export const save = mutation({
   args: {
@@ -15,25 +40,19 @@ export const save = mutation({
     notes: v.string(),
   },
   handler: async (ctx, { id, ...args }) => {
-    const ownerId = await requireUser(ctx);
+    const ownerId = await requireWriteUser(ctx);
     const editing = id !== undefined;
     if (id) await owned(ctx, id, ownerId);
-    if (!/^\/images\/(willow|parkside|cedar|westbrook)\.jpg$/.test(args.image))
-      throw new Error("Choose an available property image.");
-    const data = {
-      ...args,
-      name: clean(args.name, "Property name"),
-      address: clean(args.address, "Address"),
-      city: clean(args.city, "City"),
-      notes: args.notes.trim().slice(0, 4000),
-    };
+    const data = { type: args.type, ...input(propertyFields, args) };
     if (id) await ctx.db.patch(id, data);
-    else
+    else {
+      await reserveRecords(ctx, ownerId, "properties");
       id = await ctx.db.insert("properties", {
         ...data,
         ownerId,
         archived: false,
       });
+    }
     await log(
       ctx,
       ownerId,
@@ -47,7 +66,7 @@ export const save = mutation({
 export const archive = mutation({
   args: { id: v.id("properties"), archived: v.boolean() },
   handler: async (ctx, { id, archived }) => {
-    const ownerId = await requireUser(ctx);
+    const ownerId = await requireWriteUser(ctx);
     const property = await owned(ctx, id, ownerId);
     if (archived) {
       const units = await ctx.db
@@ -65,7 +84,7 @@ export const archive = mutation({
               !l.ended && l.endDate >= new Date().toISOString().slice(0, 10),
           )
         )
-          throw new Error(
+          throw appError(
             "End active and upcoming leases before archiving this property.",
           );
       }
@@ -74,7 +93,7 @@ export const archive = mutation({
         .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
         .collect();
       if (tickets.some((t) => t.propertyId === id && t.status !== "Resolved"))
-        throw new Error(
+        throw appError(
           "Resolve maintenance requests before archiving this property.",
         );
     }
@@ -100,14 +119,15 @@ export const saveUnit = mutation({
     unavailable: v.boolean(),
   },
   handler: async (ctx, { id, ...args }) => {
-    const ownerId = await requireUser(ctx);
+    const ownerId = await requireWriteUser(ctx);
+    const fields = input(unitFields, args);
     const property = await owned(ctx, args.propertyId, ownerId);
     if (property.archived)
-      throw new Error("Restore this property before editing its units.");
+      throw appError("Restore this property before editing its units.");
     if (id) {
       const unit = await owned(ctx, id, ownerId);
       if (unit.propertyId !== args.propertyId)
-        throw new Error("A unit cannot be moved to another property.");
+        throw appError("A unit cannot be moved to another property.");
       if (args.unavailable) {
         const leases = await ctx.db
           .query("leases")
@@ -119,18 +139,12 @@ export const saveUnit = mutation({
               !l.ended && l.endDate >= new Date().toISOString().slice(0, 10),
           )
         )
-          throw new Error(
+          throw appError(
             "End this unit's leases before making it unavailable.",
           );
       }
     }
-    const name = clean(args.name, "Unit name", 50);
-    for (const n of [args.beds, args.baths, args.sqft])
-      if (!Number.isFinite(n) || n < 0 || n > 1_000_000)
-        throw new Error("Unit dimensions must be valid non-negative numbers.");
-    if (!Number.isInteger(args.beds) || !Number.isInteger(args.sqft))
-      throw new Error("Bedrooms and floor area must be whole numbers.");
-    money(args.rent);
+    const { name } = fields;
     const siblings = await ctx.db
       .query("units")
       .withIndex("by_property", (q) => q.eq("propertyId", args.propertyId))
@@ -140,10 +154,17 @@ export const saveUnit = mutation({
         (u) => u._id !== id && u.name.toLowerCase() === name.toLowerCase(),
       )
     )
-      throw new Error("A unit with this name already exists in the property.");
-    const data = { ...args, name };
+      throw appError("A unit with this name already exists in the property.");
+    const data = {
+      ...fields,
+      propertyId: args.propertyId,
+      unavailable: args.unavailable,
+    };
     if (id) await ctx.db.patch(id, data);
-    else id = await ctx.db.insert("units", { ...data, ownerId });
+    else {
+      await reserveRecords(ctx, ownerId, "units");
+      id = await ctx.db.insert("units", { ...data, ownerId });
+    }
     await log(ctx, ownerId, `${name} at ${property.name} saved`, "property");
     return id;
   },

@@ -57,7 +57,11 @@ export function AuthPage() {
       });
       if (result.status !== "complete") {
         sessionStorage.removeItem("dwello-onboarding");
-        setError(authError(result.userError.error));
+        setError(
+          result.userError.error === "OTHER_ERROR"
+            ? errorText(result.userError.cause)
+            : authError(result.userError.error),
+        );
       }
     } catch (e) {
       setError(errorText(e));
@@ -137,7 +141,11 @@ export function AuthPage() {
                 ? signIn(credentials)
                 : signUp(credentials));
               if (result.status !== "complete")
-                setError(authError(result.userError.error));
+                setError(
+                  result.userError.error === "OTHER_ERROR"
+                    ? errorText(result.userError.cause)
+                    : authError(result.userError.error),
+                );
             }}
           >
             {mode === "signup" && (
@@ -191,6 +199,7 @@ export function AuthPage() {
                   placeholder="Enter your password"
                   required
                   minLength={mode === "signup" ? 12 : 1}
+                  maxLength={100}
                 />
                 <button
                   type="button"

@@ -9,7 +9,7 @@ import { useData } from "../lib/data";
 import { errorText } from "../lib/utils";
 
 export function Settings() {
-  const { user, units, leases, invoices } = useData();
+  const { user, units, leases, invoices, tickets } = useData();
   const { signOut } = useAuthActions();
   const update = useMutation(api.users.update);
   const changePassword = useMutation(api.auth.changePassword);
@@ -17,7 +17,10 @@ export function Settings() {
   const [changing, setChanging] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const currencyLocked = Boolean(
-    units.length || leases.length || invoices.length,
+    units.length ||
+    leases.length ||
+    invoices.length ||
+    tickets.some((ticket) => ticket.cost > 0),
   );
   return (
     <>
@@ -177,6 +180,7 @@ export function Settings() {
                     name="current"
                     type="password"
                     autoComplete="current-password"
+                    maxLength={100}
                     required
                   />
                 </Field>
@@ -185,6 +189,7 @@ export function Settings() {
                     name="new"
                     type="password"
                     autoComplete="new-password"
+                    maxLength={100}
                     minLength={12}
                     required
                   />

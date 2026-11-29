@@ -1,7 +1,16 @@
+import { z } from "zod";
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { requireUser, log } from "./lib/access";
-import { clean, rentForPeriod } from "./lib/rules";
+import { rentForPeriod } from "./lib/rules";
+import { appError } from "./lib/errors";
+import { limitWorkspaceWrite } from "./lib/rateLimits";
+import { input, textField } from "./lib/validation";
+
+const profileFields = z.object({
+  name: textField("Name"),
+  company: textField("Workspace name"),
+});
 import type { Id } from "./_generated/dataModel";
 
 export const initialize = mutation({
@@ -9,10 +18,21 @@ export const initialize = mutation({
   handler: async (ctx, args) => {
     const ownerId = await requireUser(ctx);
     const user = await ctx.db.get(ownerId);
-    if (user?.initialized) return;
+    if (!user) throw appError("Please sign in to continue.", "UNAUTHENTICATED");
+    if (user.initialized) return;
+    const profile = input(profileFields, args);
+    await limitWorkspaceWrite(ctx, ownerId);
+    if (
+      args.demo &&
+      (await ctx.db
+        .query("properties")
+        .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+        .first())
+    ) {
+      throw appError("Sample data can only be added to a new workspace.");
+    }
     await ctx.db.patch(ownerId, {
-      name: clean(args.name, "Name"),
-      company: clean(args.company, "Workspace name"),
+      ...profile,
       currency: "USD",
       initialized: true,
       isDemo: args.demo,
