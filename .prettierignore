@@ -1,0 +1,4 @@
+convex/_generated/
+node_modules/
+dist/
+package-lock.json
