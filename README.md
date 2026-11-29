@@ -6,15 +6,15 @@ The frontend is built with React, TypeScript, and Vite. Convex provides authenti
 
 ## What you can do
 
-| Area                     | What it supports                                                                                                                                            |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**             | See occupancy, current-month rent, open maintenance, upcoming lease expirations, and recent activity. Select a month on the rent chart to open its ledger.  |
-| **Properties and units** | Add and edit properties, manage rentable units, set market rent, mark units unavailable, and archive or restore properties. Browse in grid or list view.    |
-| **Tenants**              | Keep contact information, emergency contacts, notes, and lease history. Search records, archive former tenants, and export the visible list to CSV.         |
-| **Leases**               | Link a tenant to a unit, set terms and deposits, and monitor upcoming or expiring leases. Renew a lease as a new term while preserving the previous record. |
-| **Rent ledger**          | Generate monthly invoices, record partial or full payments, review outstanding balances, reverse a payment, and export the ledger to CSV.                   |
-| **Maintenance**          | Create requests against a property or unit, assign a contractor, and track priority, target date, cost, and resolution.                                     |
-| **Workspace**            | Search properties, tenants, and requests with `Ctrl+K` or `Cmd+K`. Review in-app notices and manage workspace preferences.                                  |
+| Area                     | What it supports                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Overview**             | See occupancy, current-month rent, open maintenance, upcoming lease expirations, and recent activity. Select a month on the rent chart to open its ledger.                                             |
+| **Properties and units** | Add and edit properties, manage rentable units, set market rent, mark units unavailable, and archive or restore properties. Browse in grid or list view.                                               |
+| **Tenants**              | Keep contact information, emergency contacts, notes, and lease history. Search records, archive former tenants, and export the visible list to CSV.                                                    |
+| **Leases**               | Link a tenant to a unit, set terms and deposits, and monitor upcoming or expiring leases. Renew a lease as a new term, end it on the last occupied day, or cancel an upcoming term.                    |
+| **Rent ledger**          | Generate monthly invoices, record partial or full payments, review outstanding balances, reverse a payment, and export all matching records to CSV. Results are paginated and sorted by billing month. |
+| **Maintenance**          | Create requests against a property or unit, assign a contractor, and track priority, target date, cost, and resolution.                                                                                |
+| **Workspace**            | Search properties, tenants, and requests with `Ctrl+K` or `Cmd+K`. Review in-app notices and manage workspace preferences.                                                                             |
 
 ## Run locally
 
@@ -68,20 +68,20 @@ flowchart LR
 
 The app keeps routes and presentation separate from data validation and business rules. The frontend subscribes to the signed-in manager's workspace snapshot, so successful writes update related views without a page reload.
 
-| Location                                                        | Responsibility                                                              |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `src/App.tsx`                                                   | Authenticated route layout, navigation, workspace search, and quick actions |
-| `src/pages/`                                                    | Dashboard, sign-in, and individual management screens                       |
-| `src/components/`                                               | Shared accessible controls, dialogs, tables, and forms                      |
-| `src/lib/`                                                      | Workspace subscription, display formatting, and CSV exports                 |
-| `src/styles/`                                                   | Shared styles, screen styles, and responsive layouts                        |
-| `convex/schema.ts`                                              | Record definitions, relationships, and indexes                              |
-| `convex/auth.ts`, `convex/users.ts`                             | Sign-in and account settings                                                |
-| `convex/properties.ts`, `convex/tenants.ts`, `convex/leases.ts` | Portfolio and occupancy workflows                                           |
-| `convex/ledger.ts`, `convex/maintenance.ts`                     | Rent records and work requests                                              |
-| `convex/workspace.ts`, `convex/seed.ts`                         | Reactive workspace query and demo setup                                     |
-| `convex/lib/`                                                   | Access checks, input validation, and shared rent and date rules             |
-| `tests/`, `.github/workflows/`                                  | Convex integration tests and GitHub Actions checks                          |
+| Location                                                        | Responsibility                                                     |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `src/App.tsx`, `src/Workspace.tsx`                              | Authentication gate and workspace navigation, loaded after sign-in |
+| `src/pages/`                                                    | Dashboard, sign-in, and individual management screens              |
+| `src/components/`                                               | Shared accessible controls, dialogs, tables, and forms             |
+| `src/lib/`                                                      | Workspace subscription, display formatting, and CSV exports        |
+| `src/styles/`                                                   | Shared styles, screen styles, and responsive layouts               |
+| `convex/schema.ts`                                              | Record definitions, relationships, and indexes                     |
+| `convex/auth.ts`, `convex/users.ts`                             | Sign-in and account settings                                       |
+| `convex/properties.ts`, `convex/tenants.ts`, `convex/leases.ts` | Portfolio and occupancy workflows                                  |
+| `convex/ledger.ts`, `convex/maintenance.ts`                     | Rent records and work requests                                     |
+| `convex/workspace.ts`, `convex/seed.ts`                         | Reactive workspace query and demo setup                            |
+| `convex/lib/`                                                   | Access checks, input validation, and shared rent and date rules    |
+| `tests/`, `.github/workflows/`                                  | Convex integration tests and GitHub Actions checks                 |
 
 ## Database design
 
@@ -142,6 +142,7 @@ erDiagram
         number deposit
         number dueDay
         boolean ended
+        string endedOn "Optional last occupied day"
     }
     INVOICES {
         Id _id PK
@@ -191,8 +192,8 @@ erDiagram
 ### Data and business rules
 
 - **Workspace boundaries.** The backend resolves the manager's identity from the authenticated session. Queries are scoped by owner, and writes check ownership of both the target record and any related records.
-- **Occupancy.** Properties contain units, and leases associate a tenant with a unit for a date range. The backend prevents overlapping lease terms on the same unit. Renewals create a separate term so the old lease stays in the record.
-- **Invoicing.** The ledger generates at most one invoice per lease and month. Partial months are charged proportionally by calendar day. Currency amounts are stored as integers in minor units, such as cents.
+- **Occupancy.** Properties contain units, and leases associate a tenant with a unit for a date range. The backend prevents overlapping lease terms on the same unit. Renewals create a separate term so the old lease stays in the record. When a lease ends early, the backend preserves its scheduled end date and uses the last occupied day for occupancy and overlap checks.
+- **Invoicing.** The ledger generates at most one invoice per lease and month. Partial months are charged proportionally by calendar day. Ending a lease preserves unbilled rent through the last occupied day. Existing invoices keep their issued amounts. Currency amounts are stored as integers in minor units, such as cents.
 - **Payments.** The payment and invoice balance update in the same transaction. A request ID prevents duplicate writes on retry. Reversing a payment restores the balance and preserves the original payment record.
 - **Maintenance.** Requests retain their property, optional unit, contractor, and status. Archiving checks for active leases and unresolved repairs before hiding a property from the active portfolio.
 
@@ -201,13 +202,10 @@ Dwello is scoped to one manager per workspace and small portfolios. [Security an
 ## Tests and build
 
 ```sh
-npm run format:check
-npm test
-npm run typecheck
-npm run build
+npm run verify
 ```
 
-Tests run against an in-memory Convex backend and do not need deployment credentials. They cover unauthenticated access, workspace isolation, input validation, sign-in and write throttling, workspace capacity, repeat demo setup, lease overlap, proration, duplicate invoices, payment retries and reversals, security headers, and CSV escaping. GitHub Actions checks dependency advisories, formatting, tests, and the production build on pushes and pull requests.
+The verification command runs formatting, tests, and the production build, including TypeScript checks. Tests run against an in-memory Convex backend and do not need deployment credentials. They cover unauthenticated access, workspace isolation, input validation, sign-in and write throttling, workspace capacity, repeat demo setup, lease overlap, early termination, cancellation, proration, duplicate invoices, payment retries and reversals, security headers, and CSV escaping. GitHub Actions checks dependency advisories, formatting, tests, and the production build on pushes and pull requests.
 
 ## Deploy
 
