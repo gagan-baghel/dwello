@@ -1,5 +1,7 @@
 # Dwello
 
+[Open the live demo](https://dwello-property-manager.vercel.app/) and choose **Test login** to explore a sample portfolio.
+
 Dwello is a property management app for independent landlords and small property managers. It connects a portfolio of properties and units to tenant records, leases, monthly rent, and maintenance. The dashboard shows which units are occupied, how much rent is outstanding, and what needs attention.
 
 The frontend is built with React, TypeScript, and Vite. Convex provides authentication, persistent storage, and real-time updates.
