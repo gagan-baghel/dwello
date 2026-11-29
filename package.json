@@ -11,8 +11,8 @@
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1",
     "deploy:backend": "convex deploy",
-    "format": "prettier --write src convex config tests .github README.md SECURITY.md index.html package.json tsconfig.json vite.config.ts",
-    "format:check": "prettier --check src convex config tests .github README.md SECURITY.md index.html package.json tsconfig.json vite.config.ts",
+    "format": "prettier --write src convex config tests .github README.md SECURITY.md index.html package.json tsconfig.json vite.config.ts vercel.ts",
+    "format:check": "prettier --check src convex config tests .github README.md SECURITY.md index.html package.json tsconfig.json vite.config.ts vercel.ts",
     "verify": "npm run format:check && npm test && npm run build"
   },
   "dependencies": {

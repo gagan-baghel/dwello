@@ -211,7 +211,7 @@ The verification command runs formatting, tests, and the production build, inclu
 
 1. Set up a production deployment in the Convex project and publish the backend with `npm run deploy:backend`.
 2. Set `VITE_CONVEX_URL` to the **production** Convex client URL in the frontend host's build environment.
-3. Run `npm ci` and `npm run build` on the host. Publish the `dist/` directory and serve the response headers from the generated `dist/_headers` file. On a host that does not read `_redirects` or `_headers`, configure the SPA fallback and headers directly. Verify direct links such as `/rent`.
+3. On Vercel, import the repository as a Vite project or deploy from the CLI with `npx vercel deploy --prod`. The tracked [Vercel configuration](vercel.ts) serves the app on direct links such as `/rent` and sets the production HTTP security headers. Other hosts can run `npm ci` and `npm run build`, then publish `dist/` with the generated `_redirects` and `_headers` files or equivalent settings.
 4. Verify the deployed URL in a signed-out browser. Use **Test login** and check that sample data loads, saved changes persist, and a direct link still works after refreshing.
 
 If the build and backend deployment run together in CI, use the production deploy key and let the Convex CLI supply the frontend URL:

@@ -3,6 +3,7 @@ dist/
 .env*
 !.env.example
 .convex/
+.vercel/
 .DS_Store
 coverage/
 *.local
