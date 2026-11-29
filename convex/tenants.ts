@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { requireWriteUser, owned, log } from "./lib/access";
 import { appError } from "./lib/errors";
+import { hasOccupancyOnOrAfter } from "./lib/rules";
 import { reserveRecords } from "./lib/capacity";
 import { emailField, input, notesField, textField } from "./lib/validation";
 
@@ -71,13 +72,11 @@ export const archive = mutation({
       .query("leases")
       .withIndex("by_tenant", (q) => q.eq("tenantId", id))
       .collect();
-    if (
-      archived &&
-      leases.some(
-        (l) => !l.ended && l.endDate >= new Date().toISOString().slice(0, 10),
-      )
-    )
-      throw appError("End the tenant's active or upcoming leases first.");
+    const today = new Date().toISOString().slice(0, 10);
+    if (archived && leases.some((lease) => hasOccupancyOnOrAfter(lease, today)))
+      throw appError(
+        "The tenant is still occupying a unit or has an upcoming lease.",
+      );
     await ctx.db.patch(id, { archived });
     await log(
       ctx,

@@ -27,8 +27,14 @@ export function FormShell({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
-    <Modal title={title} description={description} onClose={onClose}>
+    <Modal
+      title={title}
+      description={description}
+      onClose={onClose}
+      dismissible={!busy}
+    >
       <form
+        aria-busy={busy}
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;

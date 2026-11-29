@@ -175,6 +175,95 @@ describe("leases and ledger", () => {
     expect(final.payments[0].voided).toBe(true);
   });
 
+  it("retains historical rent, prorates the move-out month, and protects occupied dates", async () => {
+    vi.useFakeTimers({ now: new Date("2025-06-20T12:00:00Z") });
+    const backend = createBackend();
+    const owner = await manager(backend, "early_end");
+    const { unitId, tenantId } = await portfolio(owner);
+    const term = {
+      unitId,
+      tenantId,
+      startDate: "2025-04-01",
+      endDate: "2025-11-30",
+      rent: 90000,
+      deposit: 0,
+      dueDay: 1,
+      notes: "",
+    };
+    const id = await owner.mutation(api.leases.create, term);
+    expect(
+      await owner.mutation(api.ledger.generate, { period: "2025-04" }),
+    ).toBe(1);
+    await expect(
+      owner.mutation(api.leases.end, { id, endedOn: "2025-06-21" }),
+    ).rejects.toThrow("no later than today");
+    await owner.mutation(api.leases.end, { id, endedOn: "2025-06-15" });
+    await expect(
+      owner.mutation(api.leases.create, {
+        ...term,
+        startDate: "2025-06-15",
+        endDate: "2025-06-30",
+      }),
+    ).rejects.toThrow("already has a lease");
+    expect(
+      await owner.mutation(api.ledger.generate, { period: "2025-05" }),
+    ).toBe(1);
+    expect(
+      await owner.mutation(api.ledger.generate, { period: "2025-06" }),
+    ).toBe(1);
+    vi.advanceTimersByTime(6100);
+    expect(
+      await owner.mutation(api.ledger.generate, { period: "2025-07" }),
+    ).toBe(0);
+    await expect(
+      owner.mutation(api.leases.create, {
+        ...term,
+        startDate: "2025-06-16",
+        endDate: "2025-06-30",
+      }),
+    ).resolves.toBeDefined();
+
+    const { leases, invoices } = await owner.query(api.workspace.snapshot, {});
+    expect(leases.find((lease) => lease._id === id)).toMatchObject({
+      ended: true,
+      endDate: "2025-11-30",
+      endedOn: "2025-06-15",
+    });
+    expect(invoices.map(({ period, amount }) => [period, amount])).toEqual([
+      ["2025-04", 90000],
+      ["2025-05", 90000],
+      ["2025-06", 45000],
+    ]);
+  });
+
+  it("cancels an upcoming lease without creating rent or blocking its dates", async () => {
+    vi.useFakeTimers({ now: new Date("2025-06-20T12:00:00Z") });
+    const backend = createBackend();
+    const owner = await manager(backend, "cancel_lease");
+    const { unitId, tenantId } = await portfolio(owner);
+    const term = {
+      unitId,
+      tenantId,
+      startDate: "2025-07-01",
+      endDate: "2025-11-30",
+      rent: 90000,
+      deposit: 0,
+      dueDay: 1,
+      notes: "",
+    };
+    const id = await owner.mutation(api.leases.create, term);
+    await expect(
+      owner.mutation(api.leases.end, { id, endedOn: "2025-07-01" }),
+    ).rejects.toThrow("without a move-out date");
+    await owner.mutation(api.leases.end, { id });
+    expect(
+      await owner.mutation(api.ledger.generate, { period: "2025-07" }),
+    ).toBe(0);
+    await expect(
+      owner.mutation(api.leases.create, term),
+    ).resolves.toBeDefined();
+  });
+
   it("handles leap months and distinguishes overdue partial rent from paid rent", () => {
     expect(
       rentForPeriod(

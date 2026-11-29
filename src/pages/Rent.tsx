@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import {
   CalendarPlus,
@@ -48,18 +48,34 @@ export function Rent() {
   const filter = selection.params.get("status") ?? "All";
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const fmt = (amount: number) => money(amount, user.currency);
-  const rows = invoices.map((invoice) => {
-    const lease = leases.find((item) => item._id === invoice.leaseId);
-    const tenant = tenants.find((item) => item._id === lease?.tenantId);
-    const unit = units.find((item) => item._id === lease?.unitId);
-    return {
-      invoice,
-      tenant,
-      unit,
-      property: properties.find((item) => item._id === unit?.propertyId),
-      status: invoiceStatus(invoice, today()),
-    };
-  });
+  const day = today();
+  const rows = useMemo(() => {
+    const leasesById = new Map(leases.map((lease) => [lease._id, lease]));
+    const tenantsById = new Map(tenants.map((tenant) => [tenant._id, tenant]));
+    const unitsById = new Map(units.map((unit) => [unit._id, unit]));
+    const propertiesById = new Map(
+      properties.map((property) => [property._id, property]),
+    );
+    return invoices
+      .map((invoice) => {
+        const lease = leasesById.get(invoice.leaseId);
+        const tenant = lease && tenantsById.get(lease.tenantId);
+        const unit = lease && unitsById.get(lease.unitId);
+        return {
+          invoice,
+          tenant,
+          unit,
+          property: unit && propertiesById.get(unit.propertyId),
+          status: invoiceStatus(invoice, day),
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.invoice.period.localeCompare(a.invoice.period) ||
+          a.invoice.dueDate.localeCompare(b.invoice.dueDate) ||
+          (a.tenant?.name ?? "").localeCompare(b.tenant?.name ?? ""),
+      );
+  }, [invoices, leases, tenants, units, properties, day]);
   const inPeriod = rows.filter(
     (row) => !validMonth || row.invoice.period === month,
   );
@@ -214,6 +230,8 @@ export function Rent() {
         </select>
       </RecordFilters>
       <RecordsTable
+        key={JSON.stringify([month, filter, search])}
+        rows={visible}
         headers={[
           "Tenant / property",
           "Period",
@@ -229,8 +247,7 @@ export function Rent() {
             ? "Generate invoices for the selected month, or update your filters."
             : "Choose a month to generate rent invoices from your leases."
         }
-      >
-        {visible.map(({ invoice, tenant, property, unit, status }) => (
+        renderRow={({ invoice, tenant, property, unit, status }) => (
           <tr key={invoice._id}>
             <td>
               <button
@@ -261,8 +278,8 @@ export function Rent() {
               </button>
             </td>
           </tr>
-        ))}
-      </RecordsTable>
+        )}
+      />
       {selected && !recordPayment && !reverse && (
         <Modal
           title={selected.tenant?.name ?? "Rent invoice"}

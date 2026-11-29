@@ -4,7 +4,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { Field } from "../ui";
 import { useData } from "../../lib/data";
-import { nextDay, nextYear, today } from "../../lib/utils";
+import { nextDay, oneYearTermEnd, today } from "../../lib/utils";
 import { FormShell, text, number, cents } from "./FormShell";
 
 export function LeaseForm({
@@ -91,7 +91,7 @@ export function LeaseForm({
         <input
           name="endDate"
           type="date"
-          defaultValue={nextYear(startDate)}
+          defaultValue={oneYearTermEnd(startDate)}
           required
         />
       </Field>

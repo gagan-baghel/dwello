@@ -2,7 +2,7 @@ import { z } from "zod";
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { requireWriteUser, owned, log } from "./lib/access";
-import { overlaps } from "./lib/rules";
+import { lastOccupiedDay, overlaps } from "./lib/rules";
 import { appError } from "./lib/errors";
 import { reserveRecords } from "./lib/capacity";
 import {
@@ -50,11 +50,18 @@ export const create = mutation({
       .withIndex("by_unit", (q) => q.eq("unitId", args.unitId))
       .collect();
     if (
-      leases.some(
-        (l) =>
-          !l.ended &&
-          overlaps(fields.startDate, fields.endDate, l.startDate, l.endDate),
-      )
+      leases.some((lease) => {
+        const occupiedThrough = lastOccupiedDay(lease);
+        return (
+          occupiedThrough !== undefined &&
+          overlaps(
+            fields.startDate,
+            fields.endDate,
+            lease.startDate,
+            occupiedThrough,
+          )
+        );
+      })
     )
       throw appError("This unit already has a lease during those dates.");
     await reserveRecords(ctx, ownerId, "leases");
@@ -76,17 +83,43 @@ export const create = mutation({
 });
 
 export const end = mutation({
-  args: { id: v.id("leases") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("leases"), endedOn: v.optional(v.string()) },
+  handler: async (ctx, { id, endedOn }) => {
     const ownerId = await requireWriteUser(ctx);
     const lease = await owned(ctx, id, ownerId);
     if (lease.ended) return;
-    await ctx.db.patch(id, { ended: true });
+    const today = new Date().toISOString().slice(0, 10);
+    if (lease.startDate > today) {
+      if (endedOn !== undefined) {
+        throw appError(
+          "Cancel an upcoming term without a move-out date.",
+          "INVALID_INPUT",
+        );
+      }
+    } else {
+      endedOn = input(
+        dateField,
+        endedOn ?? (lease.endDate < today ? lease.endDate : today),
+      );
+      if (
+        endedOn < lease.startDate ||
+        endedOn > lease.endDate ||
+        endedOn > today
+      ) {
+        throw appError(
+          "Choose a last occupied day within the lease term and no later than today.",
+          "INVALID_INPUT",
+        );
+      }
+    }
+    await ctx.db.patch(id, { ended: true, endedOn });
     const tenant = await owned(ctx, lease.tenantId, ownerId);
     await log(
       ctx,
       ownerId,
-      `Lease ended for ${tenant.name}. Existing invoices retained.`,
+      endedOn
+        ? `Lease ended for ${tenant.name} on ${endedOn}. Existing invoices retained.`
+        : `Upcoming lease cancelled for ${tenant.name}. Existing invoices retained.`,
       "lease",
     );
   },

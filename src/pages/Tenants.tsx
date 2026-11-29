@@ -12,7 +12,12 @@ import {
   useRecordSelection,
 } from "../components/records";
 import { useData } from "../lib/data";
-import { exportCsv, leaseStatus, prettyDate } from "../lib/utils";
+import {
+  exportCsv,
+  leaseStatus,
+  occupiedToday,
+  prettyDate,
+} from "../lib/utils";
 
 export function Tenants() {
   const { tenants, leases, units, properties } = useData();
@@ -28,9 +33,7 @@ export function Tenants() {
     (lease) => lease.tenantId === selected?._id,
   );
   const active = new Map(
-    leases
-      .filter((lease) => leaseStatus(lease) === "Active")
-      .map((lease) => [lease.tenantId, lease]),
+    leases.filter(occupiedToday).map((lease) => [lease.tenantId, lease]),
   );
   const visible = tenants.filter(
     (tenant) =>
@@ -91,6 +94,8 @@ export function Tenants() {
         </select>
       </RecordFilters>
       <RecordsTable
+        key={JSON.stringify([filter, search])}
+        rows={visible}
         headers={[
           "Tenant",
           "Current property & unit",
@@ -100,8 +105,7 @@ export function Tenants() {
         ]}
         empty="No matching tenants"
         description="Add a tenant or update your filters to see their records."
-      >
-        {visible.map((tenant, index) => (
+        renderRow={(tenant, index) => (
           <tr key={tenant._id}>
             <td>
               <button
@@ -135,8 +139,8 @@ export function Tenants() {
               </button>
             </td>
           </tr>
-        ))}
-      </RecordsTable>
+        )}
+      />
       {selected && !edit && (
         <Modal
           title={selected.name}

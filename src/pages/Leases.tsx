@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation } from "convex/react";
 import { Plus } from "lucide-react";
-import { api } from "../../convex/_generated/api";
 import { Badge, Modal, PageHeading } from "../components/ui";
-import { Confirm, LeaseForm } from "../components/forms";
+import { LeaseForm } from "../components/forms";
+import { EndLeaseForm } from "../components/forms/EndLeaseForm";
 import {
   Details,
   RecordFilters,
@@ -16,7 +15,6 @@ import { leaseStatus, money, prettyDate } from "../lib/utils";
 
 export function Leases() {
   const { leases, tenants, units, properties, user } = useData();
-  const end = useMutation(api.leases.end);
   const selection = useRecordSelection();
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<"new" | "end" | "renew" | null>(null);
@@ -102,6 +100,8 @@ export function Leases() {
         </select>
       </RecordFilters>
       <RecordsTable
+        key={JSON.stringify([filter, search])}
+        rows={visible}
         headers={[
           "Tenant",
           "Property & unit",
@@ -112,8 +112,7 @@ export function Leases() {
         ]}
         empty="No matching leases"
         description="Create a lease to connect a tenant to a rentable unit."
-      >
-        {visible.map(({ lease, tenant, property, unit, status }) => (
+        renderRow={({ lease, tenant, property, unit, status }) => (
           <tr key={lease._id}>
             <td>
               <button
@@ -144,8 +143,8 @@ export function Leases() {
               </button>
             </td>
           </tr>
-        ))}
-      </RecordsTable>
+        )}
+      />
       {editor === "new" && <LeaseForm onClose={() => setEditor(null)} />}
       {detail && !editor && (
         <Modal
@@ -157,7 +156,15 @@ export function Leases() {
             entries={[
               ["Status", <Badge>{detail.status}</Badge>],
               ["Start date", prettyDate(detail.lease.startDate)],
-              ["End date", prettyDate(detail.lease.endDate)],
+              ["Scheduled end date", prettyDate(detail.lease.endDate)],
+              ...(detail.lease.endedOn
+                ? [
+                    ["Last occupied day", prettyDate(detail.lease.endedOn)] as [
+                      string,
+                      string,
+                    ],
+                  ]
+                : []),
               ["Monthly rent", money(detail.lease.rent, user.currency)],
               ["Deposit", money(detail.lease.deposit, user.currency)],
               ["Rent due day", detail.lease.dueDay],
@@ -184,7 +191,7 @@ export function Leases() {
                 className="btn btn-danger"
                 onClick={() => setEditor("end")}
               >
-                End lease
+                {detail.status === "Upcoming" ? "Cancel lease" : "End lease"}
               </button>
             )}
           </div>
@@ -194,13 +201,7 @@ export function Leases() {
         <LeaseForm renewal={selected} onClose={() => setEditor(null)} />
       )}
       {selected && editor === "end" && (
-        <Confirm
-          title="End this lease?"
-          description="This frees the unit and stops future invoice generation for this lease. Existing invoices and payment records stay in the ledger."
-          label="End lease"
-          action={() => end({ id: selected._id })}
-          onClose={() => setEditor(null)}
-        />
+        <EndLeaseForm lease={selected} onClose={() => setEditor(null)} />
       )}
     </>
   );

@@ -29,7 +29,7 @@ import {
   UnitForm,
 } from "../components/forms";
 import { useData } from "../lib/data";
-import { leaseStatus, money } from "../lib/utils";
+import { occupiedToday, money } from "../lib/utils";
 
 export function Properties() {
   const { properties, units, leases } = useData();
@@ -39,9 +39,7 @@ export function Properties() {
   const [layout, setLayout] = useState("grid");
   const [adding, setAdding] = useState(false);
   const occupied = new Set(
-    leases
-      .filter((lease) => leaseStatus(lease) === "Active")
-      .map((lease) => lease.unitId),
+    leases.filter(occupiedToday).map((lease) => lease.unitId),
   );
   const results = properties.filter(
     (property) =>
@@ -246,8 +244,7 @@ export function PropertyDetails() {
                   {propertyUnits.map((entry) => {
                     const lease = leases.find(
                       (item) =>
-                        item.unitId === entry._id &&
-                        leaseStatus(item) === "Active",
+                        item.unitId === entry._id && occupiedToday(item),
                     );
                     const tenant = tenants.find(
                       (item) => item._id === lease?.tenantId,

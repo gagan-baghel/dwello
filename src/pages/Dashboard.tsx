@@ -16,6 +16,7 @@ import { useData } from "../lib/data";
 import {
   currentMonth,
   leaseStatus,
+  occupiedToday,
   money,
   monthLabel,
   prettyDate,
@@ -48,7 +49,9 @@ export function Dashboard() {
   const activeLeases = leases.filter(
     (lease) => leaseStatus(lease) === "Active",
   );
-  const occupiedIds = new Set(activeLeases.map((lease) => lease.unitId));
+  const occupiedIds = new Set(
+    leases.filter(occupiedToday).map((lease) => lease.unitId),
+  );
   const occupied = rentable.filter((unit) => occupiedIds.has(unit._id)).length;
   const occupancy = rentable.length
     ? Math.round((occupied / rentable.length) * 100)

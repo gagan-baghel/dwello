@@ -67,6 +67,7 @@ export default defineSchema({
     deposit: v.number(),
     dueDay: v.number(),
     ended: v.boolean(),
+    endedOn: v.optional(v.string()),
     notes: v.string(),
   })
     .index("by_owner", ["ownerId"])

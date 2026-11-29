@@ -38,7 +38,6 @@ export const generate = mutation({
       .collect();
     const pending: Omit<Doc<"invoices">, "_id" | "_creationTime">[] = [];
     for (const lease of leases) {
-      if (lease.ended) continue;
       const rent = rentForPeriod(lease, period);
       if (!rent) continue;
       const existing = await ctx.db

@@ -166,15 +166,20 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  dismissible = true,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  dismissible?: boolean;
 }) {
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root
+      open
+      onOpenChange={(open) => !open && dismissible && onClose()}
+    >
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
         <Dialog.Content className={`modal ${wide ? "modal-wide" : ""}`}>
@@ -185,7 +190,11 @@ export function Modal({
                 {description ?? "Review and update the details below."}
               </Dialog.Description>
             </div>
-            <Dialog.Close className="icon-btn" aria-label="Close dialog">
+            <Dialog.Close
+              className="icon-btn"
+              aria-label="Close dialog"
+              disabled={!dismissible}
+            >
               <X size={20} />
             </Dialog.Close>
           </div>

@@ -472,3 +472,20 @@ td:last-child {
   justify-self: start;
   margin-top: 6px;
 }
+
+.table-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border-top: 1px solid var(--line);
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.table-pagination > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

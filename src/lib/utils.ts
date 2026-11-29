@@ -1,11 +1,13 @@
 import type { Doc } from "../../convex/_generated/dataModel";
 import { ConvexError } from "convex/values";
 export { invoiceStatus } from "../../convex/lib/rules";
+import { occupiesUnitOn } from "../../convex/lib/rules";
 
 export const today = () => new Date().toISOString().slice(0, 10);
-export function nextYear(from = today()) {
+export function oneYearTermEnd(from: string) {
   const date = new Date(from + "T12:00:00Z");
   date.setUTCFullYear(date.getUTCFullYear() + 1);
+  date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
 }
 export function nextDay(from: string) {
@@ -40,6 +42,8 @@ export const leaseStatus = (lease: Doc<"leases">) =>
       : lease.startDate > today()
         ? "Upcoming"
         : "Active";
+export const occupiedToday = (lease: Doc<"leases">) =>
+  occupiesUnitOn(lease, today());
 export const errorText = (error: unknown) => {
   if (
     error instanceof ConvexError &&

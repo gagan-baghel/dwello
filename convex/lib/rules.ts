@@ -14,6 +14,27 @@ export function overlaps(
 ) {
   return aStart <= bEnd && bStart <= aEnd;
 }
+
+type LeaseTerm = {
+  startDate: string;
+  endDate: string;
+  ended?: boolean;
+  endedOn?: string;
+};
+
+export function lastOccupiedDay(lease: LeaseTerm) {
+  return lease.ended ? lease.endedOn : lease.endDate;
+}
+
+export function occupiesUnitOn(lease: LeaseTerm, day: string) {
+  const end = lastOccupiedDay(lease);
+  return end !== undefined && lease.startDate <= day && end >= day;
+}
+
+export function hasOccupancyOnOrAfter(lease: LeaseTerm, day: string) {
+  const end = lastOccupiedDay(lease);
+  return end !== undefined && end >= day;
+}
 export function invoiceStatus(
   invoice: { amount: number; paid: number; dueDate: string },
   today: string,
@@ -23,13 +44,18 @@ export function invoiceStatus(
   return invoice.paid > 0 ? "Partial" : "Unpaid";
 }
 export function rentForPeriod(
-  lease: { startDate: string; endDate: string; rent: number; dueDay: number },
+  lease: LeaseTerm & { rent: number; dueDay: number },
   period: string,
 ) {
   const { start, end, last } = periodBounds(period);
-  if (!overlaps(start, end, lease.startDate, lease.endDate)) return null;
+  const occupiedThrough = lastOccupiedDay(lease);
+  if (
+    !occupiedThrough ||
+    !overlaps(start, end, lease.startDate, occupiedThrough)
+  )
+    return null;
   const from = lease.startDate > start ? lease.startDate : start;
-  const to = lease.endDate < end ? lease.endDate : end;
+  const to = occupiedThrough < end ? occupiedThrough : end;
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
   const scheduled = `${period}-${String(Math.min(lease.dueDay, last)).padStart(2, "0")}`;
   return {

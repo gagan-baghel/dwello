@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { requireWriteUser, owned, log } from "./lib/access";
 import { appError } from "./lib/errors";
+import { hasOccupancyOnOrAfter } from "./lib/rules";
 import { reserveRecords } from "./lib/capacity";
 import {
   amountField,
@@ -69,6 +70,7 @@ export const archive = mutation({
     const ownerId = await requireWriteUser(ctx);
     const property = await owned(ctx, id, ownerId);
     if (archived) {
+      const today = new Date().toISOString().slice(0, 10);
       const units = await ctx.db
         .query("units")
         .withIndex("by_property", (q) => q.eq("propertyId", id))
@@ -78,14 +80,9 @@ export const archive = mutation({
           .query("leases")
           .withIndex("by_unit", (q) => q.eq("unitId", unit._id))
           .collect();
-        if (
-          leases.some(
-            (l) =>
-              !l.ended && l.endDate >= new Date().toISOString().slice(0, 10),
-          )
-        )
+        if (leases.some((lease) => hasOccupancyOnOrAfter(lease, today)))
           throw appError(
-            "End active and upcoming leases before archiving this property.",
+            "This property still has occupied units or upcoming leases.",
           );
       }
       const tickets = await ctx.db
@@ -129,18 +126,14 @@ export const saveUnit = mutation({
       if (unit.propertyId !== args.propertyId)
         throw appError("A unit cannot be moved to another property.");
       if (args.unavailable) {
+        const today = new Date().toISOString().slice(0, 10);
         const leases = await ctx.db
           .query("leases")
           .withIndex("by_unit", (q) => q.eq("unitId", unit._id))
           .collect();
-        if (
-          leases.some(
-            (l) =>
-              !l.ended && l.endDate >= new Date().toISOString().slice(0, 10),
-          )
-        )
+        if (leases.some((lease) => hasOccupancyOnOrAfter(lease, today)))
           throw appError(
-            "End this unit's leases before making it unavailable.",
+            "This unit is still occupied or has an upcoming lease.",
           );
       }
     }
