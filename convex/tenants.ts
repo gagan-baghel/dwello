@@ -1,0 +1,85 @@
+import { v } from "convex/values";
+import { mutation } from "./_generated/server";
+import { requireUser, owned, log } from "./lib/access";
+import { clean } from "./lib/rules";
+
+export const save = mutation({
+  args: {
+    id: v.optional(v.id("tenants")),
+    name: v.string(),
+    email: v.string(),
+    phone: v.string(),
+    emergencyContact: v.string(),
+    notes: v.string(),
+  },
+  handler: async (ctx, { id, ...args }) => {
+    const ownerId = await requireUser(ctx);
+    if (id) await owned(ctx, id, ownerId);
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+      throw new Error("Enter a valid tenant email.");
+    const tenants = await ctx.db
+      .query("tenants")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .collect();
+    if (tenants.some((t) => t._id !== id && !t.archived && t.email === email))
+      throw new Error("A tenant with that email already exists.");
+    const data = {
+      ...args,
+      name: clean(args.name, "Name"),
+      email,
+      phone: args.phone.trim().slice(0, 40),
+      emergencyContact: args.emergencyContact.trim().slice(0, 200),
+      notes: args.notes.trim().slice(0, 4000),
+    };
+    if (id) await ctx.db.patch(id, data);
+    else
+      id = await ctx.db.insert("tenants", {
+        ...data,
+        ownerId,
+        archived: false,
+      });
+    await log(ctx, ownerId, `${data.name}'s tenant profile saved`, "tenant");
+    return id;
+  },
+});
+
+export const archive = mutation({
+  args: { id: v.id("tenants"), archived: v.boolean() },
+  handler: async (ctx, { id, archived }) => {
+    const ownerId = await requireUser(ctx);
+    const tenant = await owned(ctx, id, ownerId);
+    if (!archived) {
+      const tenants = await ctx.db
+        .query("tenants")
+        .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+        .collect();
+      if (
+        tenants.some(
+          (other) =>
+            other._id !== id && !other.archived && other.email === tenant.email,
+        )
+      ) {
+        throw new Error("An active tenant already uses this email address.");
+      }
+    }
+    const leases = await ctx.db
+      .query("leases")
+      .withIndex("by_tenant", (q) => q.eq("tenantId", id))
+      .collect();
+    if (
+      archived &&
+      leases.some(
+        (l) => !l.ended && l.endDate >= new Date().toISOString().slice(0, 10),
+      )
+    )
+      throw new Error("End the tenant's active or upcoming leases first.");
+    await ctx.db.patch(id, { archived });
+    await log(
+      ctx,
+      ownerId,
+      `${tenant.name} ${archived ? "archived" : "restored"}`,
+      "tenant",
+    );
+  },
+});
