@@ -83,6 +83,104 @@ The app keeps routes and presentation separate from data validation and business
 | `convex/lib/`                                                   | Access checks, input validation, and shared rent and date rules             |
 | `tests/`, `.github/workflows/`                                  | Convex integration tests and GitHub Actions checks                          |
 
+## Database design
+
+This entity–relationship diagram (ERD) shows Dwello's application tables, their key fields, and how records reference one another. See [the Convex schema](convex/schema.ts) for the full field definitions and indexes.
+
+```mermaid
+erDiagram
+    USERS ||..o{ PROPERTIES : owns
+    USERS ||..o{ TENANTS : manages
+    USERS ||..o{ ACTIVITY : has
+    PROPERTIES ||..o{ UNITS : contains
+    PROPERTIES ||..o{ TICKETS : receives
+    UNITS |o..o{ TICKETS : locates
+    UNITS ||..o{ LEASES : has
+    TENANTS ||..o{ LEASES : signs
+    LEASES ||..o{ INVOICES : generates
+    INVOICES ||..o{ PAYMENTS : receives
+
+    USERS {
+        Id _id PK
+        string name
+        string company
+        string currency
+        boolean isDemo
+    }
+    PROPERTIES {
+        Id _id PK
+        Id ownerId FK
+        string name
+        string address
+        string type
+        boolean archived
+    }
+    UNITS {
+        Id _id PK
+        Id ownerId FK
+        Id propertyId FK
+        string name
+        number rent
+        boolean unavailable
+    }
+    TENANTS {
+        Id _id PK
+        Id ownerId FK
+        string name
+        string email
+        boolean archived
+    }
+    LEASES {
+        Id _id PK
+        Id ownerId FK
+        Id unitId FK
+        Id tenantId FK
+        string startDate
+        string endDate
+        number rent
+        number deposit
+        number dueDay
+        boolean ended
+    }
+    INVOICES {
+        Id _id PK
+        Id ownerId FK
+        Id leaseId FK
+        string period "YYYY-MM"
+        string dueDate
+        number amount
+        number paid
+    }
+    PAYMENTS {
+        Id _id PK
+        Id ownerId FK
+        Id invoiceId FK
+        number amount
+        string date
+        string requestId
+        boolean voided
+    }
+    TICKETS {
+        Id _id PK
+        Id ownerId FK
+        Id propertyId FK
+        Id unitId FK "Optional"
+        string title
+        string priority
+        string status
+        string assignee
+    }
+    ACTIVITY {
+        Id _id PK
+        Id ownerId FK
+        string text
+        string type
+        number createdAt
+    }
+```
+
+`PK` marks the Convex document ID, and `FK` marks a reference to another document. Every `ownerId` references `users`; some ownership lines are omitted to keep the diagram readable. A maintenance ticket always belongs to a property and can also point to a specific unit. Convex Auth manages its own credential and session records separately.
+
 ### Data and business rules
 
 - **Workspace boundaries.** The backend resolves the manager's identity from the authenticated session. Queries are scoped by owner, and writes check ownership of both the target record and any related records.
