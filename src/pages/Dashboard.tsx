@@ -114,7 +114,7 @@ export function Dashboard() {
           </button>
         </div>
       </section>
-      <div className="stat-grid">
+      <div className="stat-grid dashboard-stats">
         <Stat
           label="Properties"
           value={activeProperties.length}
