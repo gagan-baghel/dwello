@@ -176,12 +176,14 @@ export function AuthPage() {
               const result = await (mode === "signin"
                 ? signIn(credentials)
                 : signUp(credentials));
-              if (result.status !== "complete")
+              if (result.status !== "complete") {
+                sessionStorage.removeItem("dwello-onboarding");
                 setError(
                   result.userError.error === "OTHER_ERROR"
                     ? errorText(result.userError.cause)
                     : authError(result.userError.error),
                 );
+              }
             }}
           >
             {mode === "signup" && (
@@ -192,6 +194,7 @@ export function AuthPage() {
                     autoComplete="name"
                     placeholder="Alex Morgan"
                     required
+                    pattern={".*\\S.*"}
                     maxLength={160}
                   />
                 </Field>
@@ -201,6 +204,7 @@ export function AuthPage() {
                     autoComplete="organization"
                     placeholder="Evergreen Properties"
                     required
+                    pattern={".*\\S.*"}
                     maxLength={160}
                   />
                 </Field>
@@ -313,7 +317,7 @@ export function Onboarding() {
       .then(() => sessionStorage.removeItem("dwello-onboarding"))
       .catch((e) => setError(errorText(e)));
   }, [initialize, pending, attempt]);
-  if (pending)
+  if (pending && (!error || pending.demo))
     return (
       <div className="loading">
         <Logo />
@@ -377,10 +381,22 @@ export function Onboarding() {
         }}
       >
         <Field label="Your name">
-          <input name="name" required />
+          <input
+            name="name"
+            required
+            maxLength={160}
+            pattern={".*\\S.*"}
+            defaultValue={pending?.name}
+          />
         </Field>
         <Field label="Workspace name">
-          <input name="company" required />
+          <input
+            name="company"
+            required
+            maxLength={160}
+            pattern={".*\\S.*"}
+            defaultValue={pending?.company}
+          />
         </Field>
         <label className="checkbox">
           <input type="checkbox" name="demo" /> Start with an example portfolio
