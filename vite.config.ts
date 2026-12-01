@@ -38,6 +38,11 @@ export default defineConfig(({ mode }) => {
   const { policy, headers } = securityHeaders(env.VITE_CONVEX_URL ?? "");
   return {
     plugins: [react(), productionSecurity(policy, headers)],
+    build: {
+      // The production font policy only allows files served by the app.
+      assetsInlineLimit: (path) =>
+        path.endsWith(".woff2") ? false : undefined,
+    },
     preview: { headers },
     test: { include: ["tests/**/*.test.ts"], environment: "node" },
   };
