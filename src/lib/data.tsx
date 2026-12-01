@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo } from "react";
-import { useQueries } from "convex/react";
+import { createContext, useContext } from "react";
+import { useQuery_experimental } from "convex/react";
 import type { FunctionReference, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { api } from "../../convex/_generated/api";
@@ -14,17 +14,17 @@ const DataContext = createContext<(Workspace & { user: Doc<"users"> }) | null>(
 export function useWorkspaceQuery<
   Query extends FunctionReference<"query", "public", Record<string, never>>,
 >(query: Query): FunctionReturnType<Query> | undefined {
-  const queries = useMemo(() => ({ workspace: { query, args: {} } }), [query]);
-  const { workspace } = useQueries(queries);
+  const result = useQuery_experimental({ query, args: {} });
+  if (result.status === "pending") return undefined;
+  if (result.status === "success") return result.data;
   if (
-    workspace instanceof ConvexError &&
-    workspace.data?.code === "UNAUTHENTICATED"
+    result.error instanceof ConvexError &&
+    result.error.data?.code === "UNAUTHENTICATED"
   ) {
     // Revocation can reach queries before Convex Auth clears the client session.
     return undefined;
   }
-  if (workspace instanceof Error) throw workspace;
-  return workspace;
+  throw result.error;
 }
 
 export function DataProvider({
