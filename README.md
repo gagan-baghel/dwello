@@ -1,6 +1,6 @@
 # Dwello
 
-[Open the live demo](https://dwello-property-manager.vercel.app/) and choose **Test login** to explore a sample portfolio.
+[Open the live demo](https://dwello-property-manager.vercel.app/) and choose **Tenant**, **Owner**, or **Broker** under **Test login**. No credentials are needed.
 
 Dwello is a property management app for independent landlords and small property managers. It connects a portfolio of properties and units to tenant records, leases, monthly rent, and maintenance. The dashboard shows which units are occupied, how much rent is outstanding, and what needs attention.
 
@@ -47,7 +47,15 @@ The tracked `.env.example` documents the local settings. Keep `.env.local` out o
 
 ## Reviewer walkthrough
 
-Select **Test login** on the sign-in screen. It opens an isolated demo workspace with sample properties, tenants, leases, rent records, and maintenance requests. No credentials are needed. You can create an account instead if you want an empty workspace.
+Each test login opens an isolated sample workspace.
+
+- **Tenant** shows one home, its lease, recent rent statements, and the unit's maintenance requests.
+- **Owner** opens the full management workspace for properties, tenants, leases, rent, and repairs.
+- **Broker** shows available rentals with unit details and advertised rents.
+
+To switch roles, sign out. Use **Settings** to sign out from the Owner workspace. Create an account to start with an empty management workspace.
+
+### Owner walkthrough
 
 1. **Review the portfolio.** Start on **Overview** and select **Overdue rent**, **Leases expiring**, or a bar in the rent chart to open the corresponding records.
 2. **Set up a rental.** Add a property and a unit, then add a tenant. Open **Leases** and create a lease for that unit. The form checks for overlapping terms and the dashboard updates when occupancy changes.
@@ -55,7 +63,7 @@ Select **Test login** on the sign-in screen. It opens an isolated demo workspace
 4. **Record a payment.** Open the invoice and enter a payment smaller than the outstanding balance. Confirm the remaining balance, then reverse the payment from the invoice's history to restore it.
 5. **Resolve a repair.** Create a request in **Maintenance**, assign it to a contractor, and move it from **Open** to **In progress** to **Resolved**. Reload the page to see the saved status.
 
-Demo changes belong to the session's workspace. Signing out and choosing **Test login** again opens a fresh sample workspace.
+Demo changes belong to the session's workspace. Every test login creates a fresh sample workspace.
 
 ## Architecture
 
@@ -109,6 +117,8 @@ erDiagram
         string company
         string currency
         boolean isDemo
+        string demoRole "Optional sample workspace role"
+        Id demoTenantId "Optional sample tenant"
     }
     PROPERTIES {
         Id _id PK
@@ -193,7 +203,7 @@ erDiagram
 
 ### Data and business rules
 
-- **Workspace boundaries.** The backend resolves the manager's identity from the authenticated session. Queries are scoped by owner, and writes check ownership of both the target record and any related records.
+- **Workspace boundaries.** The backend resolves identity and demo role from the authenticated account. Owner queries are scoped by owner, and writes check ownership of the target and related records. Tenant and Broker demos have read-only views with role-specific data.
 - **Occupancy.** Properties contain units, and leases associate a tenant with a unit for a date range. The backend prevents overlapping lease terms on the same unit. Renewals create a separate term so the old lease stays in the record. When a lease ends early, the backend preserves its scheduled end date and uses the last occupied day for occupancy and overlap checks.
 - **Invoicing.** The ledger generates at most one invoice per lease and month. Partial months are charged proportionally by calendar day. Ending a lease preserves unbilled rent through the last occupied day. Existing invoices keep their issued amounts. Currency amounts are stored as integers in minor units, such as cents.
 - **Payments.** The payment and invoice balance update in the same transaction. A request ID prevents duplicate writes on retry. Reversing a payment restores the balance and preserves the original payment record.
@@ -214,7 +224,7 @@ The verification command runs formatting, tests, and the production build, inclu
 1. Set up a production deployment in the Convex project and publish the backend with `npm run deploy:backend`.
 2. Set `VITE_CONVEX_URL` to the **production** Convex client URL in the frontend host's build environment.
 3. On Vercel, import the repository as a Vite project or deploy from the CLI with `npx vercel deploy --prod`. The tracked [Vercel configuration](vercel.ts) serves the app on direct links such as `/rent` and sets the production HTTP security headers. Other hosts can run `npm ci` and `npm run build`, then publish `dist/` with the generated `_redirects` and `_headers` files or equivalent settings.
-4. Verify the deployed URL in a signed-out browser. Use **Test login** and check that sample data loads, saved changes persist, and a direct link still works after refreshing.
+4. Verify the deployed URL in a signed-out browser. Try all three **Test login** options. In the Owner demo, check that saved changes persist and a direct link still works after refreshing.
 
 If the build and backend deployment run together in CI, use the production deploy key and let the Convex CLI supply the frontend URL:
 

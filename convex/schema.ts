@@ -17,6 +17,11 @@ export const ticketStatus = v.union(
   v.literal("In progress"),
   v.literal("Resolved"),
 );
+export const demoRole = v.union(
+  v.literal("tenant"),
+  v.literal("owner"),
+  v.literal("broker"),
+);
 export default defineSchema({
   users: defineTable({
     name: v.optional(v.string()),
@@ -25,6 +30,8 @@ export default defineSchema({
     currency: v.optional(v.string()),
     initialized: v.optional(v.boolean()),
     isDemo: v.optional(v.boolean()),
+    demoRole: v.optional(demoRole),
+    demoTenantId: v.optional(v.id("tenants")),
   }),
   properties: defineTable({
     ownerId: v.id("users"),

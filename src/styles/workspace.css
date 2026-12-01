@@ -220,3 +220,18 @@ kbd {
   margin: 0 auto;
   padding: 26px 30px 42px;
 }
+.role-demo-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 35px;
+  margin: 0;
+  padding: 0 19px 19px;
+}
+.role-demo-terms dt {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.role-demo-terms dd {
+  margin: 3px 0 0;
+  font-weight: 700;
+}

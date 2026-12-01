@@ -1,13 +1,31 @@
 import { useEffect, useState } from "react";
+import { useAuthActions } from "@convex-dev/auth/react";
 import {
   useSignInWithUsernamePassword,
   useSignUpWithUsernamePassword,
 } from "@convex-dev/auth/methods/username-password/react";
 import { useMutation } from "convex/react";
-import { Eye, EyeOff, Loader2, Play } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  Building2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import type { FunctionArgs } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import { Logo, Field } from "../components/ui";
 import { errorText } from "../lib/utils";
+
+type Setup = FunctionArgs<typeof api.seed.initialize>;
+type DemoRole = NonNullable<Setup["demoRole"]>;
+const demos = [
+  { role: "tenant", label: "Tenant", icon: KeyRound },
+  { role: "owner", label: "Owner", icon: Building2 },
+  { role: "broker", label: "Broker", icon: BriefcaseBusiness },
+] as const;
 
 function authError(code: string) {
   const messages: Record<string, string> = {
@@ -30,7 +48,8 @@ export function AuthPage() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState<DemoRole | null>(null);
+  const navigate = useNavigate();
   const { signIn, pending: signingIn } = useSignInWithUsernamePassword(
     api.auth,
   );
@@ -38,18 +57,20 @@ export function AuthPage() {
     api.auth,
   );
   const pending = signingIn || signingUp || demo;
-  async function enterDemo() {
+  async function enterDemo(demoRole: DemoRole) {
     setError("");
-    setDemo(true);
-    sessionStorage.setItem(
-      "dwello-onboarding",
-      JSON.stringify({
-        name: "Alex Morgan",
-        company: "Evergreen Properties",
-        demo: true,
-      }),
-    );
+    setDemo(demoRole);
     try {
+      sessionStorage.setItem(
+        "dwello-onboarding",
+        JSON.stringify({
+          name: "Alex Morgan",
+          company: "Evergreen Properties",
+          demo: true,
+          demoRole,
+        } satisfies Setup),
+      );
+      navigate("/", { replace: true });
       const token = crypto.randomUUID().replaceAll("-", "");
       const result = await signUp({
         username: `demo_${token.slice(0, 20)}`,
@@ -64,9 +85,10 @@ export function AuthPage() {
         );
       }
     } catch (e) {
+      sessionStorage.removeItem("dwello-onboarding");
       setError(errorText(e));
     } finally {
-      setDemo(false);
+      setDemo(null);
     }
   }
   return (
@@ -103,16 +125,29 @@ export function AuthPage() {
               ? "Sign in and pick up right where you left off."
               : "Create your account. Bring your portfolio into focus."}
           </p>
-          <button
-            type="button"
-            className="btn demo-btn"
-            disabled={pending}
-            onClick={enterDemo}
-          >
-            {demo ? <Loader2 size={18} className="spin" /> : <Play size={16} />}
-            {demo ? "Opening test workspace…" : "Test login"}
-            <span aria-hidden="true">No credentials needed</span>
-          </button>
+          <fieldset className="demo-roles" disabled={Boolean(pending)}>
+            <legend>Test login</legend>
+            <p>No credentials needed</p>
+            <div>
+              {demos.map(({ role, label, icon: Icon }) => (
+                <button
+                  key={role}
+                  type="button"
+                  className="btn demo-btn"
+                  aria-label={`Log in as ${label}`}
+                  aria-busy={demo === role}
+                  onClick={() => void enterDemo(role)}
+                >
+                  {demo === role ? (
+                    <Loader2 size={18} className="spin" />
+                  ) : (
+                    <Icon size={18} />
+                  )}
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <div className="divider">
             <span>
               or {mode === "signin" ? "sign in to" : "create"} your workspace
@@ -121,6 +156,7 @@ export function AuthPage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (pending) return;
               setError("");
               const data = new FormData(e.currentTarget);
               if (mode === "signup")
@@ -217,7 +253,7 @@ export function AuthPage() {
               </p>
             )}
             <button
-              disabled={pending}
+              disabled={Boolean(pending)}
               className="btn btn-primary auth-submit"
               type="submit"
             >
@@ -234,6 +270,7 @@ export function AuthPage() {
               ? "New around here?"
               : "Already have a workspace?"}{" "}
             <button
+              disabled={Boolean(pending)}
               onClick={() => {
                 setMode(mode === "signin" ? "signup" : "signin");
                 setError("");
@@ -257,13 +294,15 @@ export function AuthPage() {
 
 export function Onboarding() {
   const initialize = useMutation(api.seed.initialize);
+  const { signOut } = useAuthActions();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [pending] = useState(() => {
     try {
       return JSON.parse(
         sessionStorage.getItem("dwello-onboarding") ?? "null",
-      ) as { name: string; company: string; demo: boolean } | null;
+      ) as Setup | null;
     } catch {
       return null;
     }
@@ -273,22 +312,44 @@ export function Onboarding() {
     initialize(pending)
       .then(() => sessionStorage.removeItem("dwello-onboarding"))
       .catch((e) => setError(errorText(e)));
-  }, [initialize, pending]);
-  if (pending && !error)
+  }, [initialize, pending, attempt]);
+  if (pending)
     return (
       <div className="loading">
         <Logo />
-        <Loader2 className="spin" />
-        <h2>
-          {pending.demo
-            ? "A portfolio of possibilities."
-            : "Making room for your portfolio."}
-        </h2>
-        <p>
-          {pending.demo
-            ? "Preparing your private demo workspace…"
-            : "Setting up your workspace…"}
-        </p>
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setError("");
+                setAttempt(attempt + 1);
+              }}
+            >
+              Retry setup
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                void signOut()
+                  .then(() => sessionStorage.removeItem("dwello-onboarding"))
+                  .catch((e) => setError(errorText(e)));
+              }}
+            >
+              Sign out
+            </button>
+          </>
+        ) : (
+          <>
+            <Loader2 className="spin" />
+            <p>
+              {pending.demo
+                ? "Preparing your private demo workspace…"
+                : "Setting up your workspace…"}
+            </p>
+          </>
+        )}
       </div>
     );
   return (
@@ -316,10 +377,10 @@ export function Onboarding() {
         }}
       >
         <Field label="Your name">
-          <input name="name" required defaultValue={pending?.name} />
+          <input name="name" required />
         </Field>
         <Field label="Workspace name">
-          <input name="company" required defaultValue={pending?.company} />
+          <input name="company" required />
         </Field>
         <label className="checkbox">
           <input type="checkbox" name="demo" /> Start with an example portfolio

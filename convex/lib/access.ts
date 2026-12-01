@@ -1,6 +1,6 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
-import type { Id, TableNames } from "../_generated/dataModel";
+import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import { appError } from "./errors";
 import { limitWorkspaceWrite } from "./rateLimits";
 
@@ -14,12 +14,19 @@ export async function requireUser(
 
 export async function requireWriteUser(ctx: MutationCtx) {
   const ownerId = await requireUser(ctx);
-  await limitWorkspaceWrite(ctx, ownerId);
   const user = await ctx.db.get(ownerId);
+  requireManager(user);
+  await limitWorkspaceWrite(ctx, ownerId);
   if (!user?.initialized) {
     throw appError("Set up your workspace before adding records.", "CONFLICT");
   }
   return ownerId;
+}
+
+export function requireManager(user: Doc<"users"> | null) {
+  if (user?.demoRole === "tenant" || user?.demoRole === "broker") {
+    throw appError("This action requires an owner workspace.", "FORBIDDEN");
+  }
 }
 
 export async function owned<T extends Exclude<TableNames, "users">>(

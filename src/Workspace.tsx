@@ -38,6 +38,7 @@ import { Leases } from "./pages/Leases";
 import { Rent } from "./pages/Rent";
 import { Maintenance } from "./pages/Maintenance";
 import { Settings } from "./pages/Settings";
+import { RoleDemo } from "./pages/RoleDemo";
 import { Avatar, Loading, Logo, Modal, SearchInput } from "./components/ui";
 import {
   PropertyForm,
@@ -60,6 +61,14 @@ export default function Workspace() {
   const user = useQuery(api.users.current);
   if (!user) return <Loading text="Opening your workspace…" />;
   if (!user.initialized) return <Onboarding />;
+  if (user.demoRole === "tenant" || user.demoRole === "broker") {
+    return (
+      <Routes>
+        <Route index element={<RoleDemo currency={user.currency} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    );
+  }
   return (
     <DataProvider user={user}>
       <Shell />
@@ -223,9 +232,7 @@ function Shell() {
             <Avatar name={user.name ?? "Manager"} />
             <span>
               <strong>{user.name}</strong>
-              <small>
-                {user.isDemo ? "Demo workspace" : "Property manager"}
-              </small>
+              <small>{user.isDemo ? "Owner demo" : "Property manager"}</small>
             </span>
             <ChevronDown size={15} />
           </Link>

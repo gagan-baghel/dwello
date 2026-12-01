@@ -113,6 +113,73 @@ describe("workspace boundaries", () => {
       (await other.query(api.workspace.snapshot, {})).invoices,
     ).toHaveLength(0);
   });
+
+  it("keeps tenant and broker demos scoped to their role and workspace", async () => {
+    const backend = createBackend();
+    const setup = { name: "Reviewer", company: "Demo portfolio", demo: true };
+    const tenant = await manager(backend, "tenant_demo", false);
+    const owner = await manager(backend, "owner_demo", false);
+    const broker = await manager(backend, "broker_demo", false);
+
+    await expect(
+      tenant.mutation(api.seed.initialize, {
+        ...setup,
+        demo: false,
+        demoRole: "tenant",
+      }),
+    ).rejects.toThrow("Choose a demo role");
+    await tenant.mutation(api.seed.initialize, {
+      ...setup,
+      demoRole: "tenant",
+    });
+    await broker.mutation(api.seed.initialize, {
+      ...setup,
+      demoRole: "broker",
+    });
+    await owner.mutation(api.seed.initialize, { ...setup, demoRole: "owner" });
+
+    const home = await tenant.query(api.workspace.roleOverview, {});
+    expect(home.role).toBe("tenant");
+    if (home.role !== "tenant") throw new Error("Expected tenant overview");
+    expect(home.home.property).toBe("Cedar House");
+    expect(home.invoices).toHaveLength(6);
+    expect(home.invoices[0].amount - home.invoices[0].paid).toBeGreaterThan(0);
+    expect(home.tickets.map((ticket) => ticket.title)).toEqual([
+      "Front entrance light out",
+    ]);
+
+    const listings = await broker.query(api.workspace.roleOverview, {});
+    expect(listings.role).toBe("broker");
+    if (listings.role !== "broker") throw new Error("Expected broker overview");
+    expect(listings.listings).toHaveLength(3);
+    expect(
+      listings.listings.map((listing) => listing.property.name),
+    ).not.toContain("The Westbrook");
+
+    await tenant.mutation(api.seed.initialize, { ...setup, demoRole: "owner" });
+    expect((await tenant.query(api.users.current, {}))?.demoRole).toBe(
+      "tenant",
+    );
+    for (const demo of [tenant, broker]) {
+      await expect(demo.query(api.workspace.snapshot, {})).rejects.toThrow(
+        "requires an owner workspace",
+      );
+      await expect(
+        demo.mutation(api.properties.save, propertyInput),
+      ).rejects.toThrow("requires an owner workspace");
+    }
+    await expect(owner.query(api.workspace.roleOverview, {})).rejects.toThrow(
+      "requires a tenant or broker demo",
+    );
+    const ownerSnapshot = await owner.query(api.workspace.snapshot, {});
+    expect(ownerSnapshot.invoices).toHaveLength(54);
+    expect(ownerSnapshot.invoices.map((invoice) => invoice._id)).not.toContain(
+      home.invoices[0]._id,
+    );
+    expect(ownerSnapshot.units.map((unit) => unit._id)).not.toContain(
+      listings.listings[0].id,
+    );
+  });
 });
 
 describe("leases and ledger", () => {

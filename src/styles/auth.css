@@ -78,24 +78,39 @@
 .onboarding .field {
   margin-bottom: 13px;
 }
+.demo-roles {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 21px 0 0;
+}
+.demo-roles legend {
+  color: var(--deep);
+  font-weight: 800;
+  padding: 0;
+}
+.demo-roles p {
+  margin: 4px 0 9px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.demo-roles > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
 .demo-btn {
-  width: 100%;
-  padding: 11px 12px;
-  justify-content: flex-start;
   min-height: 48px;
+  padding: 8px 4px;
   background: #eaf2e2;
   color: var(--deep);
   border-color: #d9e7d2;
-  margin-top: 22px;
 }
 .demo-btn:hover {
   background: #dcebd4;
 }
-.demo-btn span {
-  margin-left: auto;
-  color: #47614d;
-  font-weight: 500;
-  font-size: 0.75rem;
+.demo-btn svg {
+  flex: none;
 }
 .divider {
   display: flex;

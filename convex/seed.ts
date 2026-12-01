@@ -6,21 +6,32 @@ import { rentForPeriod } from "./lib/rules";
 import { appError } from "./lib/errors";
 import { limitWorkspaceWrite } from "./lib/rateLimits";
 import { input, textField } from "./lib/validation";
+import { demoRole } from "./schema";
+import type { Id } from "./_generated/dataModel";
 
 const profileFields = z.object({
   name: textField("Name"),
   company: textField("Workspace name"),
 });
-import type { Id } from "./_generated/dataModel";
+const demoTenantName = "Orlando Diggs";
+const brokerProfile = { name: "Maren Voss", company: "Alder Marlow Realty" };
 
 export const initialize = mutation({
-  args: { name: v.string(), company: v.string(), demo: v.boolean() },
+  args: {
+    name: v.string(),
+    company: v.string(),
+    demo: v.boolean(),
+    demoRole: v.optional(demoRole),
+  },
   handler: async (ctx, args) => {
     const ownerId = await requireUser(ctx);
     const user = await ctx.db.get(ownerId);
     if (!user) throw appError("Please sign in to continue.", "UNAUTHENTICATED");
     if (user.initialized) return;
     const profile = input(profileFields, args);
+    if (args.demoRole && !args.demo) {
+      throw appError("Choose a demo role for a sample workspace.");
+    }
     await limitWorkspaceWrite(ctx, ownerId);
     if (
       args.demo &&
@@ -33,9 +44,12 @@ export const initialize = mutation({
     }
     await ctx.db.patch(ownerId, {
       ...profile,
+      ...(args.demoRole === "broker" ? brokerProfile : {}),
+      ...(args.demoRole === "tenant" ? { name: demoTenantName } : {}),
       currency: "USD",
       initialized: true,
       isDemo: args.demo,
+      demoRole: args.demoRole,
     });
     if (!args.demo) {
       await log(
@@ -119,7 +133,7 @@ export const initialize = mutation({
       "Demi Wilkinson",
       "Drew Cano",
       "Natali Craig",
-      "Orlando Diggs",
+      demoTenantName,
       "Andi Lane",
       "Kate Morrison",
     ];
@@ -135,6 +149,9 @@ export const initialize = mutation({
         notes: "Preferred contact: email. Sample tenant for your private demo.",
         archived: false,
       });
+      if (args.demoRole === "tenant" && name === demoTenantName) {
+        await ctx.db.patch(ownerId, { demoTenantId: tenantId });
+      }
       const lease = {
         ownerId,
         unitId: unit.id,
