@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "convex/react";
 import {
   Link,
   Navigate,
@@ -29,7 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
-import { DataProvider, useData } from "./lib/data";
+import { DataProvider, useData, useWorkspaceQuery } from "./lib/data";
 import { Onboarding } from "./pages/Auth";
 import { Dashboard } from "./pages/Dashboard";
 import { Properties, PropertyDetails } from "./pages/Properties";
@@ -58,7 +57,7 @@ const navigation: { label: string; path: string; icon: LucideIcon }[] = [
 ];
 
 export default function Workspace() {
-  const user = useQuery(api.users.current);
+  const user = useWorkspaceQuery(api.users.current);
   if (!user) return <Loading text="Opening your workspace…" />;
   if (!user.initialized) return <Onboarding />;
   if (user.demoRole === "tenant" || user.demoRole === "broker") {

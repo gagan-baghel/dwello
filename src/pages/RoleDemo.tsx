@@ -1,9 +1,9 @@
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useQuery } from "convex/react";
 import { LogOut, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { RecordsTable } from "../components/records";
+import { useWorkspaceQuery } from "../lib/data";
 import {
   Badge,
   Empty,
@@ -22,7 +22,7 @@ import {
 } from "../lib/utils";
 
 export function RoleDemo({ currency }: { currency?: string }) {
-  const data = useQuery(api.workspace.roleOverview);
+  const data = useWorkspaceQuery(api.workspace.roleOverview);
   const { signOut } = useAuthActions();
   if (!data) return <Loading text="Opening your demo…" />;
   const fmt = (amount: number) => money(amount, currency);
