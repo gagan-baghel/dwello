@@ -1,12 +1,17 @@
+import { useState } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { LogOut, MapPin } from "lucide-react";
+import { useMutation } from "convex/react";
+import { Bookmark, LogOut, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { FormShell, text } from "../components/forms/FormShell";
 import { RecordsTable } from "../components/records";
 import { useWorkspaceQuery } from "../lib/data";
 import {
   Badge,
   Empty,
+  Field,
   Loading,
   Logo,
   PageHeading,
@@ -24,10 +29,18 @@ import {
 export function RoleDemo({ currency }: { currency?: string }) {
   const data = useWorkspaceQuery(api.workspace.roleOverview);
   const { signOut } = useAuthActions();
+  const reportIssue = useMutation(api.maintenance.reportIssue);
+  const setShortlistedRental = useMutation(api.workspace.setShortlistedRental);
+  const [reporting, setReporting] = useState(false);
+  const [shortlistOnly, setShortlistOnly] = useState(false);
+  const [saving, setSaving] = useState<Id<"units"> | null>(null);
   if (!data) return <Loading text="Opening your demo…" />;
   const fmt = (amount: number) => money(amount, currency);
   const tenant = data.role === "tenant";
   const date = today();
+  const rentals = data.role === "broker" ? data.listings : [];
+  const shortlist = rentals.filter((listing) => listing.shortlisted);
+  const visibleRentals = shortlistOnly ? shortlist : rentals;
   return (
     <>
       <header className="topbar">
@@ -48,10 +61,21 @@ export function RoleDemo({ currency }: { currency?: string }) {
           title={tenant ? "My home" : "Available rentals"}
           description={
             tenant
-              ? "View your lease, rent statements, and maintenance requests."
-              : "Browse available units in the sample portfolio."
+              ? "View your lease and rent statements, and track repairs."
+              : "Browse available units and save them to your shortlist."
           }
-        />
+        >
+          {!tenant && (
+            <button
+              type="button"
+              className={`btn ${shortlistOnly ? "btn-primary" : "btn-secondary"}`}
+              aria-pressed={shortlistOnly}
+              onClick={() => setShortlistOnly(!shortlistOnly)}
+            >
+              <Bookmark size={16} /> Shortlist ({shortlist.length})
+            </button>
+          )}
+        </PageHeading>
         {data.role === "tenant" ? (
           <>
             <div className="panel">
@@ -95,7 +119,11 @@ export function RoleDemo({ currency }: { currency?: string }) {
                 />
               </section>
               <section>
-                <SectionHeader title="Maintenance requests" />
+                <SectionHeader
+                  title="Maintenance requests"
+                  action="Report an issue"
+                  onAction={() => setReporting(true)}
+                />
                 <RecordsTable
                   headers={["Request", "Status"]}
                   rows={data.tickets}
@@ -112,11 +140,41 @@ export function RoleDemo({ currency }: { currency?: string }) {
                 />
               </section>
             </div>
+            {reporting && (
+              <FormShell
+                title="Report a maintenance issue"
+                description={`Your request will be filed for ${data.home.property}, ${data.home.unit}.`}
+                submit="Submit request"
+                onClose={() => setReporting(false)}
+                onSave={(form) =>
+                  reportIssue({
+                    title: text(form, "title"),
+                    description: text(form, "description"),
+                  })
+                }
+              >
+                <Field label="Issue title" full>
+                  <input name="title" required maxLength={160} />
+                </Field>
+                <Field label="Description" full>
+                  <textarea name="description" maxLength={4000} />
+                </Field>
+              </FormShell>
+            )}
           </>
-        ) : data.listings.length ? (
+        ) : visibleRentals.length ? (
           <div className="property-grid">
-            {data.listings.map(
-              ({ id, property, unit, beds, baths, sqft, rent }) => (
+            {visibleRentals.map(
+              ({
+                id,
+                property,
+                unit,
+                beds,
+                baths,
+                sqft,
+                rent,
+                shortlisted,
+              }) => (
                 <article className="property-card" key={id}>
                   <div className="property-photo">
                     <img src={property.image} alt="" loading="lazy" />
@@ -136,6 +194,33 @@ export function RoleDemo({ currency }: { currency?: string }) {
                       </span>
                       <strong>{fmt(rent)} / mo</strong>
                     </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary rental-shortlist-action"
+                      disabled={saving !== null}
+                      aria-busy={saving === id}
+                      onClick={async () => {
+                        setSaving(id);
+                        try {
+                          await setShortlistedRental({
+                            unitId: id,
+                            saved: !shortlisted,
+                          });
+                        } catch (error) {
+                          toast.error(errorText(error));
+                        } finally {
+                          setSaving(null);
+                        }
+                      }}
+                    >
+                      <Bookmark
+                        size={16}
+                        fill={shortlisted ? "currentColor" : "none"}
+                      />
+                      {shortlisted
+                        ? "Remove from shortlist"
+                        : "Save to shortlist"}
+                    </button>
                   </div>
                 </article>
               ),
@@ -144,8 +229,16 @@ export function RoleDemo({ currency }: { currency?: string }) {
         ) : (
           <div className="panel">
             <Empty
-              title="No available rentals"
-              description="Vacant units will appear here when they are available."
+              title={
+                shortlistOnly
+                  ? "Your shortlist is empty"
+                  : "No available rentals"
+              }
+              description={
+                shortlistOnly
+                  ? "Turn off the shortlist filter to browse and save rentals."
+                  : "Vacant units will appear here when they are available."
+              }
             />
           </div>
         )}

@@ -49,9 +49,9 @@ The tracked `.env.example` documents the local settings. Keep `.env.local` out o
 
 Each test login opens an isolated sample workspace.
 
-- **Tenant** shows one home, its lease, recent rent statements, and the unit's maintenance requests.
+- **Tenant** shows the home, its lease, and recent rent statements. Choose **Report an issue** to file a maintenance request for the unit and see its status in the request list.
 - **Owner** opens the full management workspace for properties, tenants, leases, rent, and repairs.
-- **Broker** shows available rentals with unit details and advertised rents.
+- **Broker** shows available rentals with unit details and advertised rents. Save a rental to the **Shortlist**, then open the shortlist to see or remove saved rentals.
 
 To switch roles, sign out. Use **Settings** to sign out from the Owner workspace. Create an account to start with an empty management workspace.
 
@@ -203,7 +203,7 @@ erDiagram
 
 ### Data and business rules
 
-- **Workspace boundaries.** The backend resolves identity and demo role from the authenticated account. Owner queries are scoped by owner, and writes check ownership of the target and related records. Tenant and Broker demos have read-only views with role-specific data.
+- **Workspace boundaries.** The backend resolves identity and demo role from the authenticated account. Owner queries are scoped by owner, and writes check ownership of the target and related records. Tenant demo requests are restricted to the signed-in tenant's unit. Broker shortlists are private to each demo workspace.
 - **Occupancy.** Properties contain units, and leases associate a tenant with a unit for a date range. The backend prevents overlapping lease terms on the same unit. Renewals create a separate term so the old lease stays in the record. When a lease ends early, the backend preserves its scheduled end date and uses the last occupied day for occupancy and overlap checks.
 - **Invoicing.** The ledger generates at most one invoice per lease and month. Partial months are charged proportionally by calendar day. Ending a lease preserves unbilled rent through the last occupied day. Existing invoices keep their issued amounts. Currency amounts are stored as integers in minor units, such as cents.
 - **Payments.** The payment and invoice balance update in the same transaction. A request ID prevents duplicate writes on retry. Reversing a payment restores the balance and preserves the original payment record.

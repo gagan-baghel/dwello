@@ -1,7 +1,10 @@
-import { query } from "./_generated/server";
-import { requireManager, requireUser } from "./lib/access";
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { mutation, query, type QueryCtx } from "./_generated/server";
+import { demoTenantHome, requireManager, requireUser } from "./lib/access";
 import { workspaceLimits } from "./lib/capacity";
 import { appError } from "./lib/errors";
+import { limitWorkspaceWrite } from "./lib/rateLimits";
 import { hasOccupancyOnOrAfter } from "./lib/rules";
 
 export const snapshot = query({
@@ -90,65 +93,24 @@ export const roleOverview = query({
     const ownerId = await requireUser(ctx);
     const user = await ctx.db.get(ownerId);
     if (user?.demoRole === "broker") {
-      const [properties, units, leases] = await Promise.all([
-        ctx.db
-          .query("properties")
-          .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-          .collect(),
-        ctx.db
-          .query("units")
-          .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-          .collect(),
-        ctx.db
-          .query("leases")
-          .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-          .collect(),
-      ]);
-      const today = new Date().toISOString().slice(0, 10);
-      const reserved = new Set(
-        leases
-          .filter((lease) => hasOccupancyOnOrAfter(lease, today))
-          .map((lease) => lease.unitId),
+      const saved = new Set(user.shortlistedUnitIds);
+      const listings = (await availableRentals(ctx, ownerId)).map(
+        (listing) => ({
+          ...listing,
+          shortlisted: saved.has(listing.id),
+        }),
       );
-      const activeProperties = new Map(
-        properties
-          .filter((property) => !property.archived)
-          .map((p) => [p._id, p]),
-      );
-      const listings = units.flatMap((unit) => {
-        const property = activeProperties.get(unit.propertyId);
-        if (!property || unit.unavailable || reserved.has(unit._id)) return [];
-        const { name, address, city, image } = property;
-        return [
-          {
-            id: unit._id,
-            unit: unit.name,
-            beds: unit.beds,
-            baths: unit.baths,
-            sqft: unit.sqft,
-            rent: unit.rent,
-            property: { name, address, city, image },
-          },
-        ];
-      });
       return { role: "broker" as const, listings };
     }
 
-    if (user?.demoRole !== "tenant" || !user.demoTenantId) {
+    if (user?.demoRole !== "tenant") {
       throw appError(
         "This view requires a tenant or broker demo.",
         "FORBIDDEN",
       );
     }
-    const tenantId = user.demoTenantId;
-    const lease = await ctx.db
-      .query("leases")
-      .withIndex("by_tenant", (q) => q.eq("tenantId", tenantId))
-      .filter((q) => q.eq(q.field("ownerId"), ownerId))
-      .first();
-    if (!lease) throw appError("No sample lease found.", "NOT_FOUND");
-    const [unit, invoices, tickets] = await Promise.all([
-      ctx.db.get(lease.unitId),
+    const { lease, unit, property } = await demoTenantHome(ctx, user);
+    const [invoices, tickets] = await Promise.all([
       ctx.db
         .query("invoices")
         .withIndex("by_lease_period", (q) => q.eq("leaseId", lease._id))
@@ -158,14 +120,10 @@ export const roleOverview = query({
       ctx.db
         .query("tickets")
         .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-        .filter((q) => q.eq(q.field("unitId"), lease.unitId))
+        .filter((q) => q.eq(q.field("unitId"), unit._id))
+        .order("desc")
         .collect(),
     ]);
-    const property =
-      unit?.ownerId === ownerId && (await ctx.db.get(unit.propertyId));
-    if (!unit || !property || property.ownerId !== ownerId) {
-      throw appError("No sample home found.", "NOT_FOUND");
-    }
     return {
       role: "tenant" as const,
       home: {
@@ -192,3 +150,72 @@ export const roleOverview = query({
     };
   },
 });
+
+export const setShortlistedRental = mutation({
+  args: { unitId: v.id("units"), saved: v.boolean() },
+  handler: async (ctx, { unitId, saved }) => {
+    const ownerId = await requireUser(ctx);
+    const user = await ctx.db.get(ownerId);
+    if (user?.demoRole !== "broker") {
+      throw appError("This action requires a broker demo.", "FORBIDDEN");
+    }
+    await limitWorkspaceWrite(ctx, ownerId);
+    const current = user.shortlistedUnitIds ?? [];
+    if (saved === current.includes(unitId)) return;
+    if (
+      saved &&
+      !(await availableRentals(ctx, ownerId)).some(
+        (listing) => listing.id === unitId,
+      )
+    ) {
+      throw appError("This rental is unavailable.", "NOT_FOUND");
+    }
+    await ctx.db.patch(ownerId, {
+      shortlistedUnitIds: saved
+        ? [...current, unitId]
+        : current.filter((id) => id !== unitId),
+    });
+  },
+});
+
+async function availableRentals(ctx: QueryCtx, ownerId: Id<"users">) {
+  const [properties, units, leases] = await Promise.all([
+    ctx.db
+      .query("properties")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .collect(),
+    ctx.db
+      .query("units")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .collect(),
+    ctx.db
+      .query("leases")
+      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .collect(),
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const reserved = new Set(
+    leases
+      .filter((lease) => hasOccupancyOnOrAfter(lease, today))
+      .map((lease) => lease.unitId),
+  );
+  const activeProperties = new Map(
+    properties.filter((property) => !property.archived).map((p) => [p._id, p]),
+  );
+  return units.flatMap((unit) => {
+    const property = activeProperties.get(unit.propertyId);
+    if (!property || unit.unavailable || reserved.has(unit._id)) return [];
+    const { name, address, city, image } = property;
+    return [
+      {
+        id: unit._id,
+        unit: unit.name,
+        beds: unit.beds,
+        baths: unit.baths,
+        sqft: unit.sqft,
+        rent: unit.rent,
+        property: { name, address, city, image },
+      },
+    ];
+  });
+}

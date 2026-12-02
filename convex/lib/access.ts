@@ -40,6 +40,25 @@ export async function owned<T extends Exclude<TableNames, "users">>(
   return record;
 }
 
+export async function demoTenantHome(
+  ctx: QueryCtx | MutationCtx,
+  user: Doc<"users"> | null,
+) {
+  if (user?.demoRole !== "tenant" || !user.demoTenantId) {
+    throw appError("This action requires a tenant demo.", "FORBIDDEN");
+  }
+  const { _id: ownerId, demoTenantId } = user;
+  const lease = await ctx.db
+    .query("leases")
+    .withIndex("by_tenant", (q) => q.eq("tenantId", demoTenantId))
+    .filter((q) => q.eq(q.field("ownerId"), ownerId))
+    .first();
+  if (!lease) throw appError("No sample lease found.", "NOT_FOUND");
+  const unit = await owned(ctx, lease.unitId, ownerId);
+  const property = await owned(ctx, unit.propertyId, ownerId);
+  return { lease, unit, property };
+}
+
 export async function log(
   ctx: MutationCtx,
   ownerId: Id<"users">,

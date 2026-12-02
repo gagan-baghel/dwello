@@ -75,6 +75,102 @@ async function portfolio(owner: Awaited<ReturnType<typeof manager>>) {
 }
 
 describe("workspace boundaries", () => {
+  it("lets a demo tenant report issues for only their own unit", async () => {
+    const backend = createBackend();
+    const tokens = await backend.mutation(api.auth.signInDemo, {
+      role: "tenant",
+    });
+    const tenant = backend.withIdentity(sessionIdentity(tokens));
+    const managerSession = await manager(backend, "manager_test");
+    const issue = {
+      title: "Bathroom fan stopped",
+      description: "The switch works intermittently.",
+    };
+
+    await expect(
+      backend.mutation(api.maintenance.reportIssue, issue),
+    ).rejects.toThrow("Please sign in");
+    await expect(
+      managerSession.mutation(api.maintenance.reportIssue, issue),
+    ).rejects.toThrow("requires a tenant demo");
+    await expect(
+      tenant.mutation(api.maintenance.reportIssue, { ...issue, title: " " }),
+    ).rejects.toThrow("Title is required");
+    const ticketId = await tenant.mutation(api.maintenance.reportIssue, issue);
+    const overview = await tenant.query(api.workspace.roleOverview, {});
+    expect(overview).toMatchObject({
+      role: "tenant",
+      tickets: expect.arrayContaining([
+        { _id: ticketId, title: issue.title, status: "Open" },
+      ]),
+    });
+    const ticket = await backend.run((ctx) => ctx.db.get(ticketId));
+    expect(ticket).toMatchObject({ ...issue, ownerId: tokens.userId });
+    const unit = await backend.run((ctx) => ctx.db.get(ticket!.unitId!));
+    expect(unit).toMatchObject({ ownerId: tokens.userId, name: "Unit 101" });
+    expect(
+      (await managerSession.query(api.workspace.snapshot, {})).tickets,
+    ).toEqual([]);
+  });
+
+  it("stores a private broker shortlist and accepts only available rentals", async () => {
+    const backend = createBackend();
+    const tokens = await backend.mutation(api.auth.signInDemo, {
+      role: "broker",
+    });
+    const broker = backend.withIdentity(sessionIdentity(tokens));
+    const otherTokens = await backend.mutation(api.auth.signInDemo, {
+      role: "broker",
+    });
+    const otherBroker = backend.withIdentity(sessionIdentity(otherTokens));
+    const overview = await broker.query(api.workspace.roleOverview, {});
+    if (overview.role !== "broker") throw new Error("Expected broker overview");
+    const unitId = overview.listings[0].id;
+    const save = { unitId, saved: true };
+    const unavailableUnit = await backend.run(async (ctx) => {
+      const ownerId = ctx.db.normalizeId("users", tokens.userId);
+      if (!ownerId) throw new Error("Expected broker account");
+      const units = await ctx.db
+        .query("units")
+        .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+        .collect();
+      return units.find(
+        (unit) => !overview.listings.some((listing) => listing.id === unit._id),
+      );
+    });
+    if (!unavailableUnit) throw new Error("Expected seeded occupied unit");
+
+    await expect(
+      backend.mutation(api.workspace.setShortlistedRental, save),
+    ).rejects.toThrow("Please sign in");
+    await expect(
+      otherBroker.mutation(api.workspace.setShortlistedRental, save),
+    ).rejects.toThrow("rental is unavailable");
+    await expect(
+      broker.mutation(api.workspace.setShortlistedRental, {
+        ...save,
+        unitId: unavailableUnit._id,
+      }),
+    ).rejects.toThrow("rental is unavailable");
+    await broker.mutation(api.workspace.setShortlistedRental, save);
+    await broker.mutation(api.workspace.setShortlistedRental, save);
+    expect(
+      (await broker.query(api.users.current, {}))?.shortlistedUnitIds,
+    ).toEqual([unitId]);
+    expect(await broker.query(api.workspace.roleOverview, {})).toMatchObject({
+      listings: expect.arrayContaining([
+        { ...overview.listings[0], shortlisted: true },
+      ]),
+    });
+    await broker.mutation(api.workspace.setShortlistedRental, {
+      unitId,
+      saved: false,
+    });
+    expect(
+      (await broker.query(api.users.current, {}))?.shortlistedUnitIds,
+    ).toEqual([]);
+  });
+
   it("allows repeated demo role switching under its own bounded rate limit", async () => {
     vi.useFakeTimers();
     const backend = createBackend();

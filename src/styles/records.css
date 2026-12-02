@@ -106,7 +106,7 @@
     border-color 0.18s,
     box-shadow 0.18s;
 }
-.property-card:hover {
+a.property-card:hover {
   border-color: #a0baa6;
   box-shadow: 0 6px 18px #25473616;
 }
@@ -127,6 +127,9 @@
 }
 .property-card-content {
   padding: 16px;
+}
+.rental-shortlist-action {
+  margin-top: 10px;
 }
 .property-card h2 {
   font-size: 1.16rem;

@@ -32,6 +32,7 @@ export default defineSchema({
     isDemo: v.optional(v.boolean()),
     demoRole: v.optional(demoRole),
     demoTenantId: v.optional(v.id("tenants")),
+    shortlistedUnitIds: v.optional(v.array(v.id("units"))),
   }),
   properties: defineTable({
     ownerId: v.id("users"),

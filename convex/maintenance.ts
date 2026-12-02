@@ -2,9 +2,16 @@ import { z } from "zod";
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { priority, ticketStatus } from "./schema";
-import { requireWriteUser, owned, log } from "./lib/access";
+import {
+  demoTenantHome,
+  requireUser,
+  requireWriteUser,
+  owned,
+  log,
+} from "./lib/access";
 import { appError } from "./lib/errors";
 import { reserveRecords } from "./lib/capacity";
+import { limitWorkspaceWrite } from "./lib/rateLimits";
 import { amountField, dateField, input, textField } from "./lib/validation";
 
 const ticketFields = z.object({
@@ -30,6 +37,35 @@ const ticketFields = z.object({
     error: "Enter a valid target date.",
   }),
   cost: amountField(),
+});
+const reportFields = ticketFields.pick({ title: true, description: true });
+
+export const reportIssue = mutation({
+  args: { title: v.string(), description: v.string() },
+  handler: async (ctx, args) => {
+    const ownerId = await requireUser(ctx);
+    const { unit, property } = await demoTenantHome(
+      ctx,
+      await ctx.db.get(ownerId),
+    );
+    const fields = input(reportFields, args);
+    if (property.archived) throw appError("This property is archived.");
+    await limitWorkspaceWrite(ctx, ownerId);
+    await reserveRecords(ctx, ownerId, "tickets");
+    return ctx.db.insert("tickets", {
+      ...fields,
+      ownerId,
+      propertyId: property._id,
+      unitId: unit._id,
+      category: "General",
+      priority: "Medium",
+      status: "Open",
+      assignee: "",
+      dueDate: "",
+      cost: 0,
+      createdAt: Date.now(),
+    });
+  },
 });
 
 export const save = mutation({
