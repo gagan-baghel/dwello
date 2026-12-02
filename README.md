@@ -51,7 +51,7 @@ Each test login opens an isolated sample workspace.
 
 - **Tenant** shows the home, its lease, and recent rent statements. Choose **Report an issue** to file a maintenance request for the unit and see its status in the request list.
 - **Owner** opens the full management workspace for properties, tenants, leases, rent, and repairs.
-- **Broker** shows available rentals with unit details and advertised rents. Save a rental to the **Shortlist**, then open the shortlist to see or remove saved rentals.
+- **Broker** can open an available rental card to see its photo, address, unit details, and advertised rent. Save a rental to the **Shortlist**, then open the shortlist to see or remove saved rentals.
 
 To switch roles, sign out. Use **Settings** to sign out from the Owner workspace. Create an account to start with an empty management workspace.
 

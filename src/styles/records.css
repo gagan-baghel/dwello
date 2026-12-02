@@ -106,7 +106,8 @@
     border-color 0.18s,
     box-shadow 0.18s;
 }
-a.property-card:hover {
+a.property-card:hover,
+.rental-card:hover {
   border-color: #a0baa6;
   box-shadow: 0 6px 18px #25473616;
 }
@@ -128,8 +129,31 @@ a.property-card:hover {
 .property-card-content {
   padding: 16px;
 }
-.rental-shortlist-action {
+.rental-card {
+  position: relative;
+}
+.rental-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 10px;
+}
+.rental-details-trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.rental-shortlist-action {
+  position: relative;
+  z-index: 1;
+}
+.rental-details-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 16px;
 }
 .property-card h2 {
   font-size: 1.16rem;

@@ -165,6 +165,7 @@ export function Modal({
   description,
   children,
   onClose,
+  returnFocusTo,
   wide = false,
   dismissible = true,
 }: {
@@ -172,6 +173,7 @@ export function Modal({
   description?: string;
   children: ReactNode;
   onClose: () => void;
+  returnFocusTo?: HTMLElement | null;
   wide?: boolean;
   dismissible?: boolean;
 }) {
@@ -182,7 +184,15 @@ export function Modal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
-        <Dialog.Content className={`modal ${wide ? "modal-wide" : ""}`}>
+        <Dialog.Content
+          className={`modal ${wide ? "modal-wide" : ""}`}
+          onCloseAutoFocus={(event) => {
+            if (returnFocusTo?.isConnected) {
+              event.preventDefault();
+              returnFocusTo.focus();
+            }
+          }}
+        >
           <div className="modal-heading">
             <div>
               <Dialog.Title>{title}</Dialog.Title>

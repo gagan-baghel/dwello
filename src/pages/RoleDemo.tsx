@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useMutation } from "convex/react";
 import { Bookmark, LogOut, MapPin } from "lucide-react";
@@ -14,6 +14,7 @@ import {
   Field,
   Loading,
   Logo,
+  Modal,
   PageHeading,
   SectionHeader,
 } from "../components/ui";
@@ -34,6 +35,8 @@ export function RoleDemo({ currency }: { currency?: string }) {
   const [reporting, setReporting] = useState(false);
   const [shortlistOnly, setShortlistOnly] = useState(false);
   const [saving, setSaving] = useState<Id<"units"> | null>(null);
+  const [selectedUnit, setSelectedUnit] = useState<Id<"units"> | null>(null);
+  const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   if (!data) return <Loading text="Opening your demo…" />;
   const fmt = (amount: number) => money(amount, currency);
   const tenant = data.role === "tenant";
@@ -41,6 +44,7 @@ export function RoleDemo({ currency }: { currency?: string }) {
   const rentals = data.role === "broker" ? data.listings : [];
   const shortlist = rentals.filter((listing) => listing.shortlisted);
   const visibleRentals = shortlistOnly ? shortlist : rentals;
+  const selectedRental = rentals.find((rental) => rental.id === selectedUnit);
   return (
     <>
       <header className="topbar">
@@ -175,7 +179,7 @@ export function RoleDemo({ currency }: { currency?: string }) {
                 rent,
                 shortlisted,
               }) => (
-                <article className="property-card" key={id}>
+                <article className="property-card rental-card" key={id}>
                   <div className="property-photo">
                     <img src={property.image} alt="" loading="lazy" />
                     <Badge tone="green">Available</Badge>
@@ -194,33 +198,47 @@ export function RoleDemo({ currency }: { currency?: string }) {
                       </span>
                       <strong>{fmt(rent)} / mo</strong>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary rental-shortlist-action"
-                      disabled={saving !== null}
-                      aria-busy={saving === id}
-                      onClick={async () => {
-                        setSaving(id);
-                        try {
-                          await setShortlistedRental({
-                            unitId: id,
-                            saved: !shortlisted,
-                          });
-                        } catch (error) {
-                          toast.error(errorText(error));
-                        } finally {
-                          setSaving(null);
-                        }
-                      }}
-                    >
-                      <Bookmark
-                        size={16}
-                        fill={shortlisted ? "currentColor" : "none"}
-                      />
-                      {shortlisted
-                        ? "Remove from shortlist"
-                        : "Save to shortlist"}
-                    </button>
+                    <div className="rental-card-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary rental-details-trigger"
+                        aria-haspopup="dialog"
+                        aria-label={`View details for ${property.name}, ${unit}`}
+                        onClick={(event) => {
+                          detailsTrigger.current = event.currentTarget;
+                          setSelectedUnit(id);
+                        }}
+                      >
+                        View details
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary rental-shortlist-action"
+                        disabled={saving !== null}
+                        aria-busy={saving === id}
+                        onClick={async () => {
+                          setSaving(id);
+                          try {
+                            await setShortlistedRental({
+                              unitId: id,
+                              saved: !shortlisted,
+                            });
+                          } catch (error) {
+                            toast.error(errorText(error));
+                          } finally {
+                            setSaving(null);
+                          }
+                        }}
+                      >
+                        <Bookmark
+                          size={16}
+                          fill={shortlisted ? "currentColor" : "none"}
+                        />
+                        {shortlisted
+                          ? "Remove from shortlist"
+                          : "Save to shortlist"}
+                      </button>
+                    </div>
                   </div>
                 </article>
               ),
@@ -241,6 +259,44 @@ export function RoleDemo({ currency }: { currency?: string }) {
               }
             />
           </div>
+        )}
+        {selectedRental && (
+          <Modal
+            title={`${selectedRental.property.name} · ${selectedRental.unit}`}
+            description={`${selectedRental.property.address}, ${selectedRental.property.city}`}
+            onClose={() => setSelectedUnit(null)}
+            returnFocusTo={detailsTrigger.current}
+          >
+            <img
+              className="rental-details-photo"
+              src={selectedRental.property.image}
+              alt={selectedRental.property.name}
+            />
+            <dl className="detail-list">
+              <div>
+                <dt>Monthly rent</dt>
+                <dd>{fmt(selectedRental.rent)}</dd>
+              </div>
+              <div>
+                <dt>Availability</dt>
+                <dd>
+                  <Badge tone="green">Available</Badge>
+                </dd>
+              </div>
+              <div>
+                <dt>Bedrooms</dt>
+                <dd>{selectedRental.beds}</dd>
+              </div>
+              <div>
+                <dt>Bathrooms</dt>
+                <dd>{selectedRental.baths}</dd>
+              </div>
+              <div>
+                <dt>Floor area</dt>
+                <dd>{selectedRental.sqft.toLocaleString()} sq ft</dd>
+              </div>
+            </dl>
+          </Modal>
         )}
       </main>
     </>
