@@ -75,6 +75,40 @@ async function portfolio(owner: Awaited<ReturnType<typeof manager>>) {
 }
 
 describe("workspace boundaries", () => {
+  it("allows repeated demo role switching under its own bounded rate limit", async () => {
+    vi.useFakeTimers();
+    const backend = createBackend();
+    const reviewer = backend.withRequestMetadata({ ip: "192.0.2.30" });
+    const roles = ["tenant", "broker", "owner"] as const;
+    for (let i = 0; i < 30; i++) {
+      const role = roles[i % roles.length];
+      const tokens = await reviewer.mutation(api.auth.signInDemo, { role });
+      const session = backend.withIdentity(sessionIdentity(tokens));
+      const user = await session.query(api.users.current, {});
+      expect(user).toMatchObject({ demoRole: role, initialized: true });
+      if (role === "owner") {
+        expect(
+          (await session.query(api.workspace.snapshot, {})).properties,
+        ).toHaveLength(4);
+      } else {
+        expect((await session.query(api.workspace.roleOverview, {})).role).toBe(
+          role,
+        );
+      }
+      await reviewer.mutation(api.auth.signOut, {
+        refreshToken: tokens.refreshToken,
+      });
+      expect(await session.query(api.auth.isAuthenticated, {})).toBe(false);
+    }
+    await expect(
+      reviewer.mutation(api.auth.signInDemo, { role: "tenant" }),
+    ).rejects.toThrow("Try again in 5 seconds");
+    vi.advanceTimersByTime(5000);
+    await expect(
+      reviewer.mutation(api.auth.signInDemo, { role: "tenant" }),
+    ).resolves.toHaveProperty("accessToken");
+  });
+
   it("requires authentication and prevents reading or updating another manager's portfolio", async () => {
     const backend = createBackend();
     await expect(backend.query(api.workspace.snapshot, {})).rejects.toThrow(
@@ -542,6 +576,9 @@ describe("backend protections", () => {
     ).rejects.toThrow("at least 12 characters");
 
     vi.stubEnv("DWELLO_REGISTRATION", "closed");
+    await expect(
+      backend.mutation(api.auth.signInDemo, { role: "tenant" }),
+    ).rejects.toThrow("Demo sign-in is currently disabled");
     await expect(
       backend.mutation(api.auth.signUpWithUsernamePassword, {
         username: "new_user",

@@ -14,15 +14,16 @@ Dwello enforces security checks in the Convex backend, including for callers tha
 
 The [rate policy](convex/lib/rateLimits.ts) uses Convex's transactional rate-limiter component. Limits are token buckets, so bursts and refill rates differ.
 
-| Operation                             | Scope                                                 | Burst and refill                         |
-| ------------------------------------- | ----------------------------------------------------- | ---------------------------------------- |
-| New account, including **Test login** | Per address, when available                           | 6 initially, refilling at 12 per hour    |
-| Sign-in                               | Per address, when available                           | 15 initially, refilling at 30 per minute |
-| App writes                            | Per workspace                                         | 20 initially, refilling at 60 per minute |
-| Invoice generation                    | Per workspace, in addition to the general write limit | 3 initially, refilling at 10 per minute  |
-| Password changes                      | Per account                                           | 3 initially, refilling at 5 per hour     |
+| Operation            | Scope                                                 | Burst and refill                         |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------- |
+| New password account | Per address, when available                           | 6 initially, refilling at 12 per hour    |
+| **Test login**       | Per address, when available                           | 30 initially, refilling at 12 per minute |
+| Sign-in              | Per address, when available                           | 15 initially, refilling at 30 per minute |
+| App writes           | Per workspace                                         | 20 initially, refilling at 60 per minute |
+| Invoice generation   | Per workspace, in addition to the general write limit | 3 initially, refilling at 10 per minute  |
+| Password changes     | Per account                                           | 3 initially, refilling at 5 per hour     |
 
-Auth routes also have deployment-wide limits for signup, sign-in, and refresh. The backend uses Convex request metadata and hashes available IP addresses before using them as limiter keys. Successful app writes and handled authentication failures consume tokens. Mutations that throw roll back their writes, including any rate-limit state written in that transaction.
+Auth routes also have deployment-wide limits for signup, demo entry, sign-in, and refresh. Test login seeds a fresh workspace and issues a session in one mutation. The backend uses Convex request metadata and hashes available IP addresses before using them as limiter keys. Successful app writes and handled authentication failures consume tokens. Mutations that throw roll back their writes, including any rate-limit state written in that transaction.
 
 Workspaces have [record limits](convex/lib/capacity.ts) for properties, units, tenants, leases, invoices, payments, and maintenance tickets. Convex enforces these limits when writing, and the reactive workspace query checks its bounds before returning data. Larger portfolios need paginated views before those limits are raised.
 

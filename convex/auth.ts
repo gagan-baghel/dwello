@@ -1,14 +1,16 @@
 import { z } from "zod";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { DefaultFunctionArgs, RegisteredMutation } from "convex/server";
 import { components, internal } from "./_generated/api";
 import { mutation, type MutationCtx } from "./_generated/server";
 import { setupConvexAuth } from "@convex-dev/auth/server";
+import type { TokenBundle } from "@convex-dev/auth";
 import { setupUsernamePassword } from "@convex-dev/auth/methods/username-password/server";
 import { requireUser } from "./lib/access";
 import { limitAuth, limitWorkspaceWrite } from "./lib/rateLimits";
 import { input } from "./lib/validation";
 import { appError } from "./lib/errors";
+import { demoRole } from "./schema";
 
 const auth = setupConvexAuth({
   component: components.auth,
@@ -22,6 +24,30 @@ const passwordMethods = setupUsernamePassword(auth, {
   component: components.authPassword,
   usernameComponent: components.authUsername,
 }).attachUserCallbacks({ createUser: internal.users.createUser });
+
+// Use the pinned SDK's method builder to issue a session for a newly seeded demo user.
+const demoMethod = auth.bindMethod<"demo", { role: Infer<typeof demoRole> }>({
+  name: "demo",
+  createUser: internal.seed.createDemoUser,
+});
+
+export const signInDemo: RegisteredMutation<
+  "public",
+  { role: Infer<typeof demoRole> },
+  Promise<TokenBundle>
+> = demoMethod.authMutation({
+  args: { role: demoRole },
+  handler: async (ctx, { role }): Promise<TokenBundle> => {
+    if (process.env.DWELLO_REGISTRATION === "closed") {
+      throw appError("Demo sign-in is currently disabled.");
+    }
+    await limitAuth(ctx, "demo");
+    return ctx.convexAuth.completeSignUp({
+      profile: { role },
+      authenticatedBy: components.auth,
+    });
+  },
+});
 
 const credentials = { username: v.string(), password: v.string() };
 const username = z.string().min(1).max(100, { error: "Username is too long." });

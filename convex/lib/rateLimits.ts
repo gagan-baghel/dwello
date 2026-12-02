@@ -21,6 +21,13 @@ const rateLimiter = new RateLimiter(components.rateLimiter, {
     period: HOUR,
     capacity: 40,
   },
+  demoIp: { kind: "token bucket", rate: 12, period: MINUTE, capacity: 30 },
+  demoOverall: {
+    kind: "token bucket",
+    rate: 120,
+    period: MINUTE,
+    capacity: 180,
+  },
   signInIp: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
   signInOverall: {
     kind: "token bucket",
@@ -52,7 +59,7 @@ export async function limitWorkspaceWrite(
 
 export async function limitAuth(
   ctx: MutationCtx,
-  operation: "signUp" | "signIn" | "refresh",
+  operation: "signUp" | "signIn" | "demo" | "refresh",
 ) {
   const { ip } = await ctx.meta.getRequestMetadata();
   if (ip) {

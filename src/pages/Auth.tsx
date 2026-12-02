@@ -20,7 +20,7 @@ import { Logo, Field } from "../components/ui";
 import { errorText } from "../lib/utils";
 
 type Setup = FunctionArgs<typeof api.seed.initialize>;
-type DemoRole = NonNullable<Setup["demoRole"]>;
+type DemoRole = FunctionArgs<typeof api.auth.signInDemo>["role"];
 const demos = [
   { role: "tenant", label: "Tenant", icon: KeyRound },
   { role: "owner", label: "Owner", icon: Building2 },
@@ -50,6 +50,8 @@ export function AuthPage() {
   const [show, setShow] = useState(false);
   const [demo, setDemo] = useState<DemoRole | null>(null);
   const navigate = useNavigate();
+  const signInDemo = useMutation(api.auth.signInDemo);
+  const { setSession } = useAuthActions();
   const { signIn, pending: signingIn } = useSignInWithUsernamePassword(
     api.auth,
   );
@@ -61,31 +63,10 @@ export function AuthPage() {
     setError("");
     setDemo(demoRole);
     try {
-      sessionStorage.setItem(
-        "dwello-onboarding",
-        JSON.stringify({
-          name: "Alex Morgan",
-          company: "Evergreen Properties",
-          demo: true,
-          demoRole,
-        } satisfies Setup),
-      );
-      navigate("/", { replace: true });
-      const token = crypto.randomUUID().replaceAll("-", "");
-      const result = await signUp({
-        username: `demo_${token.slice(0, 20)}`,
-        password: `${crypto.randomUUID()}Aa9!`,
-      });
-      if (result.status !== "complete") {
-        sessionStorage.removeItem("dwello-onboarding");
-        setError(
-          result.userError.error === "OTHER_ERROR"
-            ? errorText(result.userError.cause)
-            : authError(result.userError.error),
-        );
-      }
-    } catch (e) {
       sessionStorage.removeItem("dwello-onboarding");
+      navigate("/", { replace: true });
+      await setSession(await signInDemo({ role: demoRole }));
+    } catch (e) {
       setError(errorText(e));
     } finally {
       setDemo(null);
